@@ -17,7 +17,7 @@ from Xlib import X, XK, display
 from Xlib.ext import xtest
 
 from logic import History, load_settings, save_settings, sections_for
-from ui_tk import Wheel, color_dialog
+from ui_tk import Wheel, color_dialog, transparency_dialog
 
 MARK = 0xC711
 V_KEYSYM = XK.string_to_keysym("v")
@@ -86,6 +86,7 @@ class App:
                     pystray.MenuItem("Recent copies", lambda: self.toggle("recent"), checked=lambda _i: s["recent"]),
                 )),
                 pystray.MenuItem("Section color…", lambda: self.tk.after(0, self.pick_color)),
+                pystray.MenuItem("Section Transparency…", lambda: self.tk.after(0, self.pick_transparency)),
                 pystray.MenuItem("Quit ctrl_v4", lambda: self.tk.after(0, self.tk.destroy)),
             )
 
@@ -100,6 +101,12 @@ class App:
         picked = color_dialog(self.tk, self.settings["accent"])
         if picked:
             self.settings["accent"] = picked
+            save_settings(self.settings)
+
+    def pick_transparency(self) -> None:
+        picked = transparency_dialog(self.tk, self.settings.get("opacity", 10))
+        if picked:
+            self.settings["opacity"] = picked
             save_settings(self.settings)
 
     def note_clip(self) -> None:
@@ -139,7 +146,7 @@ class App:
         self.open = True
         self.pending = False
         x, y = self.pointer()
-        self.wheel.show(x, y, self.sections, self.history.items, self.settings["accent"])
+        self.wheel.show(x, y, self.sections, self.history.items, self.settings["accent"], self.settings.get("opacity", 10))
         self.root_win.grab_keyboard(True, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime)
         self._allow(X.AsyncKeyboard, X.CurrentTime)
 
@@ -207,6 +214,7 @@ class App:
                 row = self.wheel.history_row_at(self.pointer())
                 if row is not None:
                     self.wheel.row = row
+                self.wheel.opacity = self.settings.get("opacity", 10)
                 self.wheel.draw(self.sections, aim, self.settings["accent"])
             while self.display.pending_events():
                 ev = self.display.next_event()

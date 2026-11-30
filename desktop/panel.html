@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; background: #171717; color: #fff; font: 14px -apple-system, Segoe UI, sans-serif; }
+  body { padding: 22px 28px 20px; box-sizing: border-box; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  p { margin: 0 0 12px; color: #c8c8c8; }
+  canvas { display: block; margin: 0 auto; cursor: crosshair; }
+  input[type="range"] { width: 100%; margin: 8px 0 16px; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .swatch { width: 28px; height: 28px; border-radius: 4px; }
+  button {
+    display: block; width: 100%; margin-top: 16px; border: 0; border-radius: 6px;
+    padding: 10px 12px; color: #fff; font: 600 14px -apple-system, Segoe UI, sans-serif; cursor: pointer;
+  }
+  #readout { font-size: 20px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div id="color" hidden>
+  <h1>Section color</h1>
+  <canvas id="wheel" width="280" height="280"></canvas>
+  <p>Brightness</p>
+  <input id="bright" type="range" min="0" max="100" value="100" />
+  <div class="row"><div class="swatch" id="swatch"></div><span id="hex">#314B8E</span></div>
+  <button id="select" type="button">Select</button>
+</div>
+<div id="transparency" hidden>
+  <h1>Section Transparency</h1>
+  <p>100% is fully opaque</p>
+  <div id="readout">10%</div>
+  <input id="slider" type="range" min="10" max="100" value="10" />
+  <button id="ok" type="button">OK</button>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const kind = params.get("kind");
+const colorBox = document.getElementById("color");
+const transBox = document.getElementById("transparency");
+let hsv = { h: 0.62, s: 0.65, v: 0.56 };
+
+function hsvToRgb(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs((h * 6) % 2 - 1));
+  const m = v - c;
+  const i = Math.floor(h * 6) % 6;
+  const table = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]];
+  const [r, g, b] = table[i];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  let h = 0;
+  if (d > 1e-6) {
+    if (hi === r) h = ((g - b) / d) % 6;
+    else if (hi === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+    if (h < 0) h += 1;
+  }
+  return { h, s: hi <= 0 ? 0 : d / hi, v: hi };
+}
+
+const wheel = document.getElementById("wheel");
+const wctx = wheel.getContext("2d");
+const RADIUS = 120;
+
+function paintWheel() {
+  const image = wctx.createImageData(280, 280);
+  for (let y = 0; y < 280; y++) {
+    for (let x = 0; x < 280; x++) {
+      const dx = x - 140, dy = y - 140, dist = Math.hypot(dx, dy);
+      const p = (y * 280 + x) * 4;
+      if (dist > RADIUS) { image.data[p + 3] = 0; continue; }
+      const h = (Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1;
+      const s = dist / RADIUS;
+      const [r, g, b] = hsvToRgb(h, s, hsv.v);
+      image.data[p] = r; image.data[p + 1] = g; image.data[p + 2] = b; image.data[p + 3] = 255;
+    }
+  }
+  wctx.putImageData(image, 0, 0);
+  const ang = hsv.h * Math.PI * 2;
+  const dist = hsv.s * RADIUS;
+  wctx.beginPath();
+  wctx.arc(140 + Math.cos(ang) * dist, 140 + Math.sin(ang) * dist, 7, 0, Math.PI * 2);
+  wctx.strokeStyle = "#fff";
+  wctx.lineWidth = 2;
+  wctx.stroke();
+}
+
+function showColor() {
+  const [r, g, b] = hsvToRgb(hsv.h, hsv.s, hsv.v);
+  const hex = "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+  document.getElementById("hex").textContent = hex;
+  document.getElementById("swatch").style.background = hex;
+  document.getElementById("select").style.background = hex;
+}
+
+function pick(event) {
+  let dx = event.offsetX - 140, dy = event.offsetY - 140;
+  let dist = Math.hypot(dx, dy);
+  if (dist > RADIUS && dist > 0) { dx *= RADIUS / dist; dy *= RADIUS / dist; dist = RADIUS; }
+  hsv.s = dist / RADIUS;
+  hsv.h = (Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1;
+  paintWheel();
+  showColor();
+}
+
+wheel.addEventListener("pointerdown", pick);
+wheel.addEventListener("pointermove", (event) => { if (event.buttons) pick(event); });
+document.getElementById("bright").addEventListener("input", (event) => {
+  hsv.v = Number(event.target.value) / 100;
+  paintWheel();
+  showColor();
+});
+document.getElementById("select").addEventListener("click", () => {
+  const [r, g, b] = hsvToRgb(hsv.h, hsv.s, hsv.v);
+  window.ctrl.result([r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase());
+});
+
+const slider = document.getElementById("slider");
+const readout = document.getElementById("readout");
+slider.addEventListener("input", () => { readout.textContent = slider.value + "%"; });
+document.getElementById("ok").addEventListener("click", () => window.ctrl.result(Number(slider.value)));
+document.getElementById("ok").style.background = "#314B8E";
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") window.ctrl.result(null);
+  if (event.key === "Enter") {
+    if (kind === "color") document.getElementById("select").click();
+    else document.getElementById("ok").click();
+  }
+});
+
+window.ctrl.onInit((value) => {
+  if (kind === "color") {
+    colorBox.hidden = false;
+    const hex = String(value || "314B8E").replace("#", "");
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    hsv = rgbToHsv(r, g, b);
+    document.getElementById("bright").value = String(Math.round(hsv.v * 100));
+    paintWheel();
+    showColor();
+  } else {
+    transBox.hidden = false;
+    const n = Math.max(10, Math.min(100, Number(value) || 10));
+    slider.value = String(n);
+    readout.textContent = n + "%";
+  }
+});
+</script>
+</body>
+</html>

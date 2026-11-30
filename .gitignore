@@ -8,3 +8,5 @@ __pycache__/
 _t/
 switchboard.json
 ctrl_v4.exe
+node_modules/
+dist/

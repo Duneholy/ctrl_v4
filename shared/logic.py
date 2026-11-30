@@ -31,6 +31,7 @@ def load_settings() -> dict:
         "recent": True,
         "table": True,
         "accent": "314B8E",
+        "opacity": 10,
     }
     try:
         if path.exists():
@@ -42,6 +43,11 @@ def load_settings() -> dict:
     data["holdMs"] = min(1500, max(150, int(data.get("holdMs") or 300)))
     accent = str(data.get("accent") or "314B8E").strip().lstrip("#")
     data["accent"] = accent.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}", accent) else "314B8E"
+    try:
+        opacity = int(data.get("opacity", 10))
+    except (TypeError, ValueError):
+        opacity = 10
+    data["opacity"] = min(100, max(10, opacity))
     return data
 
 

@@ -310,6 +310,13 @@ internal sealed class PasteApp : IDisposable
             Change(x => x.Accent = AccentPaint.ToHex(dlg.Chosen));
     }
 
+    void PickTransparency()
+    {
+        var dlg = new TransparencyWindow(Settings.Current.Opacity);
+        if (dlg.ShowDialog() == true)
+            Change(x => x.Opacity = dlg.Value);
+    }
+
     Forms.ContextMenuStrip BuildMenu()
     {
         var s = Settings.Current;
@@ -332,6 +339,7 @@ internal sealed class PasteApp : IDisposable
         Section("Recent copies", s.Recent, (x, v) => x.Recent = v);
         menu.Items.Add(sections);
         menu.Items.Add("Section color\u2026", null, (_, _) => _app.Dispatcher.BeginInvoke(PickColor));
+        menu.Items.Add("Section Transparency\u2026", null, (_, _) => _app.Dispatcher.BeginInvoke(PickTransparency));
 
         menu.Items.Add(new Forms.ToolStripMenuItem("Start with Windows", null, (_, _) => { Startup.Set(!Startup.Enabled); Apply(); }) { Checked = Startup.Enabled, ForeColor = DarkRenderer.Text });
         menu.Items.Add(new Forms.ToolStripSeparator());

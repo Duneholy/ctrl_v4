@@ -10,8 +10,10 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "shared"))
+if getattr(sys, "frozen", False):
+    sys.path.insert(0, sys._MEIPASS)
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
 
 import AppKit
 import Quartz
@@ -29,7 +31,9 @@ from AppKit import (
     NSMenuItem,
     NSObject,
     NSScreen,
+    NSSlider,
     NSStatusBar,
+    NSTextField,
     NSVariableStatusItemLength,
     NSView,
     NSWindow,
@@ -86,16 +90,18 @@ class WheelView(NSView):
         path.appendBezierPath_(hole)
         path.setWindingRule_(1)
         # 90% transparent, flat. No wide light rim.
-        NSColor.colorWithCalibratedWhite_alpha_(0.96, 0.10).set()
+        opacity = max(10, min(100, int(self.app.settings.get("opacity", 10)))) / 100
+        NSColor.colorWithCalibratedWhite_alpha_(0.96, opacity).set()
         path.fill()
         r, g, b = hex_rgb(self.app.settings["accent"])
-        accent = NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1)
+        accent = NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, opacity)
+        quiet = NSColor.colorWithCalibratedWhite_alpha_(1, opacity * 0.45)
         count = len(self.sections)
         if count == 0:
             return
         span = 360 / count
         for i, (_id, label, _text) in enumerate(self.sections):
-            (accent if i == self.aim else NSColor.colorWithCalibratedWhite_alpha_(1, 0.35)).set()
+            (accent if i == self.aim else quiet).set()
             arc = NSBezierPath.bezierPath()
             arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
                 (210, 560 - 180), OUTER, 90 - (i * span + span / 2), 90 - ((i + 1) * span - span / 2), True)
@@ -143,6 +149,7 @@ class App(NSObject):
         item.button().setTitle_("ctrl_v4")
         menu = NSMenu.alloc().init()
         self._add(menu, "Section color…", "openColor:")
+        self._add(menu, "Section Transparency…", "openTransparency:")
         self._add(menu, "Quit ctrl_v4", "quit:")
         item.setMenu_(menu)
         self.status = item
@@ -185,6 +192,55 @@ class App(NSObject):
         r, g, b = hex_rgb(self.settings["accent"])
         panel.setColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1))
         panel.orderFront_(None)
+
+    def openTransparency_(self, _sender):
+        if getattr(self, "_trans", None) is None:
+            win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+                NSMakeRect(0, 0, 340, 168), 1 | 2, 2, False)
+            win.setTitle_("Section Transparency")
+            label = NSTextField.alloc().initWithFrame_(NSMakeRect(20, 118, 300, 22))
+            label.setStringValue_("100% is fully opaque")
+            label.setBezeled_(False)
+            label.setDrawsBackground_(False)
+            label.setEditable_(False)
+            label.setSelectable_(False)
+            readout = NSTextField.alloc().initWithFrame_(NSMakeRect(20, 86, 300, 28))
+            readout.setBezeled_(False)
+            readout.setDrawsBackground_(False)
+            readout.setEditable_(False)
+            readout.setSelectable_(False)
+            readout.setFont_(NSFont.systemFontOfSize_(20))
+            slider = NSSlider.alloc().initWithFrame_(NSMakeRect(20, 58, 300, 24))
+            slider.setMinValue_(10)
+            slider.setMaxValue_(100)
+            slider.setContinuous_(True)
+            slider.setTarget_(self)
+            slider.setAction_("transparencyMoved:")
+            ok = NSButton.alloc().initWithFrame_(NSMakeRect(180, 16, 140, 32))
+            ok.setTitle_("OK")
+            ok.setBezelStyle_(1)
+            ok.setTarget_(self)
+            ok.setAction_("selectTransparency:")
+            for view in (label, readout, slider, ok):
+                win.contentView().addSubview_(view)
+            self._trans = win
+            self._transReadout = readout
+            self._transSlider = slider
+        self._transSlider.setDoubleValue_(self.settings.get("opacity", 10))
+        self.transparencyMoved_(self._transSlider)
+        self._trans.center()
+        self._trans.makeKeyAndOrderFront_(None)
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+
+    def transparencyMoved_(self, sender):
+        percent = max(10, min(100, int(round(sender.doubleValue()))))
+        self._transReadout.setStringValue_(f"{percent}%")
+
+    def selectTransparency_(self, _sender):
+        percent = max(10, min(100, int(round(self._transSlider.doubleValue()))))
+        self.settings["opacity"] = percent
+        save_settings(self.settings)
+        self._trans.orderOut_(None)
 
     def selectColor_(self, _sender):
         color = NSColorPanel.sharedColorPanel().color().colorUsingColorSpaceName_("NSCalibratedRGBColorSpace")

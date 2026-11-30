@@ -585,11 +585,11 @@ internal sealed class WheelWindow : Window
         _sections.Clear();
         _hover = -1;
 
-        // Flat disk, 90% transparent (alpha 26 of 255). No shadow and no thick light rim.
+        byte alpha = Settings.Current.DiskAlpha;
         var ring = new GeometryGroup { FillRule = FillRule.EvenOdd };
         ring.Children.Add(new EllipseGeometry(C, OuterR, OuterR));
         ring.Children.Add(new EllipseGeometry(C, InnerR, InnerR));
-        _backdrop.Children.Add(new Path { Data = ring, Fill = Solid(Color.FromArgb(26, 0x22, 0x22, 0x22)) });
+        _backdrop.Children.Add(new Path { Data = ring, Fill = Solid(Color.FromArgb(alpha, 0x22, 0x22, 0x22)) });
 
         _glow = new Ellipse
         {
@@ -603,9 +603,9 @@ internal sealed class WheelWindow : Window
         int n = items.Count;
         double span = n == 0 ? 360 : 360.0 / n;
         var sectionFill = Solid(Color.FromArgb(0, 0, 0, 0));
-        var sectionEdge = Solid(Color.FromArgb(36, 255, 255, 255));
-        var accentFill = AccentFill();
-        var accentEdge = Solid(Accent);
+        var sectionEdge = Solid(Color.FromArgb(alpha, 255, 255, 255));
+        var accentFill = AccentFill(alpha);
+        var accentEdge = Solid(Color.FromArgb(alpha, Accent.R, Accent.G, Accent.B));
         for (int i = 0; i < n; i++)
         {
             var item = items[i];
@@ -918,11 +918,10 @@ internal sealed class WheelWindow : Window
         return g;
     }
 
-    static Brush AccentFill()
+    static Brush AccentFill(byte alpha)
     {
-        // Flat wash at 90% transparency. The aimed section is told apart by a thin stroke, not a wide light rim.
         var c = Accent;
-        var b = new SolidColorBrush(Color.FromArgb(26, c.R, c.G, c.B));
+        var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
         b.Freeze();
         return b;
     }

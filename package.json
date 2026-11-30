@@ -1,0 +1,45 @@
+{
+  "name": "ctrl_v4",
+  "productName": "ctrl_v4",
+  "version": "1.2.0",
+  "description": "Hold Command+V a moment longer to paste it differently.",
+  "author": "Yury Mikhno",
+  "main": "desktop/main.js",
+  "dependencies": {
+    "koffi": "^2.14.1"
+  },
+  "build": {
+    "appId": "com.duneholy.ctrl_v4",
+    "productName": "ctrl_v4",
+    "asar": true,
+    "asarUnpack": ["**/*.node"],
+    "npmRebuild": false,
+    "files": [
+      "desktop/**/*",
+      "package.json",
+      "node_modules/koffi/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "desktop/icon.png",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ]
+    },
+    "dmg": {
+      "title": "Установите ctrl_v4",
+      "contents": [
+        { "x": 160, "y": 170, "type": "file" },
+        { "x": 430, "y": 170, "type": "link", "path": "/Applications" },
+        { "x": 300, "y": 300, "type": "file", "path": "mac/Install ctrl_v4.command" }
+      ]
+    }
+  }
+}

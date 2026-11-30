@@ -22,6 +22,11 @@ internal sealed class Settings
     /// <summary>Section highlight, as RRGGBB. Default #314B8E.</summary>
     public string Accent { get; set; } = "314B8E";
 
+    /// <summary>How solid the disk is, from 10 to 100. 100 is fully opaque.</summary>
+    public int Opacity { get; set; } = 10;
+
+    public byte DiskAlpha => (byte)(Math.Clamp(Opacity, 10, 100) * 255 / 100);
+
     /// <summary>The welcome note has been shown once.</summary>
     public bool Welcomed { get; set; }
 
@@ -68,6 +73,7 @@ internal sealed class Settings
     {
         s.HoldMs = Math.Clamp(s.HoldMs, 150, 1500);
         s.Accent = AccentPaint.Normalize(s.Accent);
+        s.Opacity = Math.Clamp(s.Opacity, 10, 100);
         return s;
     }
 }

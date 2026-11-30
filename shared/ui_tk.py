@@ -11,6 +11,51 @@ WHEEL = 280
 RADIUS = 120
 
 
+def transparency_dialog(master: tk.Misc, current: int) -> int | None:
+    """Slider from 10% to 100%. 100% is fully opaque. None if closed without OK."""
+    chosen: dict[str, int | None] = {"value": None}
+    start = max(10, min(100, int(current)))
+    win = tk.Toplevel(master)
+    win.title("Section Transparency")
+    win.resizable(False, False)
+    win.configure(bg="#171717")
+    win.transient(master)
+    win.grab_set()
+    tk.Label(win, text="Section Transparency", fg="white", bg="#171717", font=("Segoe UI", 14)).pack(padx=24, pady=(18, 4))
+    tk.Label(win, text="100% is fully opaque", fg="#c8c8c8", bg="#171717").pack(padx=24, anchor="w")
+    readout = tk.Label(win, text=f"{start}%", fg="white", bg="#171717", font=("Segoe UI", 16))
+    readout.pack(padx=24, anchor="w", pady=(8, 0))
+    scale = tk.Scale(win, from_=10, to=100, orient="horizontal", showvalue=False, bg="#171717",
+                      fg="white", highlightthickness=0, length=300, troughcolor="#2a2a2e",
+                      command=lambda raw: readout.configure(text=f"{int(float(raw))}%"))
+    scale.set(start)
+    scale.pack(padx=24, pady=(4, 0))
+
+    def accept() -> None:
+        chosen["value"] = max(10, min(100, int(scale.get())))
+        win.destroy()
+
+    tk.Button(win, text="OK", command=accept, fg="white", bg="#314B8E", activebackground="#314B8E",
+              bd=0, padx=12, pady=8).pack(fill="x", padx=24, pady=(16, 20))
+    win.bind("<Return>", lambda _e: accept())
+    win.bind("<Escape>", lambda _e: win.destroy())
+    win.protocol("WM_DELETE_WINDOW", win.destroy)
+    win.wait_window()
+    return chosen["value"]
+
+
+def _disk_stipple(opacity: int) -> str | None:
+    if opacity >= 95:
+        return None
+    if opacity >= 70:
+        return "gray75"
+    if opacity >= 40:
+        return "gray50"
+    if opacity >= 25:
+        return "gray25"
+    return "gray12"
+
+
 def color_dialog(master: tk.Misc, current: str) -> str | None:
     """Circular hue/saturation wheel, a brightness slider, and Select. None if closed."""
     chosen: dict[str, str | None] = {"value": None}
@@ -119,9 +164,10 @@ class Wheel:
         self.history: list[str] = []
         self.row = 0
 
-    def show(self, x: int, y: int, sections: list[tuple[str, str, str]], history: list[str], accent: str) -> None:
+    def show(self, x: int, y: int, sections: list[tuple[str, str, str]], history: list[str], accent: str, opacity: int = 10) -> None:
         self.history = history
         self.row = 0
+        self.opacity = opacity
         self.win.geometry(f"+{int(x - 210)}+{int(y - 180)}")
         self.draw(sections, -1, accent)
         self.win.deiconify()
@@ -133,8 +179,12 @@ class Wheel:
         self.canvas.delete("all")
         cx, cy, outer, inner = 210, 180, 128, 50
         r, g, b = hex_rgb(accent)
-        # 90% transparent disk: stipple keeps it flat and faint on a color-keyed window.
-        self.canvas.create_oval(cx - outer, cy - outer, cx + outer, cy + outer, outline="", fill="#d8d8d8", stipple="gray12")
+        # Tk has no per-pixel alpha. The stipple follows the 10–100 opacity slider.
+        stipple = _disk_stipple(getattr(self, "opacity", 10))
+        disk = {"outline": "", "fill": "#d8d8d8"}
+        if stipple:
+            disk["stipple"] = stipple
+        self.canvas.create_oval(cx - outer, cy - outer, cx + outer, cy + outer, **disk)
         self.canvas.create_oval(cx - inner, cy - inner, cx + inner, cy + inner, outline="", fill="#010101")
         count = len(sections)
         if count == 0:

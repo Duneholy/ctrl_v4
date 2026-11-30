@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="disk" width="420" height="640"></canvas>
+<script>
+const canvas = document.getElementById("disk");
+const ctx = canvas.getContext("2d");
+const CX = 210, CY = 180, OUTER = 128, INNER = 50;
+
+function paint(state) {
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = 420 * ratio;
+  canvas.height = 640 * ratio;
+  canvas.style.width = "420px";
+  canvas.style.height = "640px";
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, 420, 640);
+  if (!state || !state.sections) return;
+  const alpha = Math.max(10, Math.min(100, state.opacity || 10)) / 100;
+  const accent = state.accent || "#314B8E";
+  ctx.fillStyle = "rgba(216,216,216," + alpha + ")";
+  ctx.beginPath();
+  ctx.arc(CX, CY, OUTER, 0, Math.PI * 2);
+  ctx.arc(CX, CY, INNER, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
+  const count = state.sections.length;
+  if (!count) return;
+  const span = Math.PI * 2 / count;
+  state.sections.forEach((section, i) => {
+    const a0 = -Math.PI / 2 + i * span - span / 2;
+    const a1 = a0 + span;
+    ctx.beginPath();
+    ctx.arc(CX, CY, OUTER - 1, a0, a1);
+    ctx.strokeStyle = i === state.aim ? hexAlpha(accent, alpha) : "rgba(255,255,255," + (alpha * 0.45) + ")";
+    ctx.lineWidth = i === state.aim ? 2 : 1;
+    ctx.stroke();
+    const mid = -Math.PI / 2 + i * span;
+    const lx = CX + Math.cos(mid) * (INNER + OUTER) / 2;
+    const ly = CY + Math.sin(mid) * (INNER + OUTER) / 2;
+    ctx.fillStyle = "#fff";
+    ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    wrap(section.label, lx, ly, 72);
+  });
+  if (state.aim >= 0 && state.sections[state.aim].id === "history" && state.history && state.history.length) {
+    const top = CY + OUTER + 16;
+    const h = 22 + 22 * state.history.length;
+    round(40, top, 340, h, 10);
+    ctx.fillStyle = "#171717";
+    ctx.fill();
+    ctx.strokeStyle = "#383838";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#989898";
+    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(state.history.length === 1 ? "Recent copy" : state.history.length + " recent copies", 52, top + 14);
+    state.history.forEach((line, i) => {
+      const y = top + 28 + i * 22;
+      if (i === state.row) {
+        ctx.fillStyle = accent;
+        ctx.fillRect(48, y - 10, 324, 20);
+      }
+      ctx.fillStyle = "#fff";
+      ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(line, 56, y);
+    });
+  }
+}
+
+function hexAlpha(hex, alpha) {
+  const n = hex.replace("#", "");
+  const r = parseInt(n.slice(0, 2), 16);
+  const g = parseInt(n.slice(2, 4), 16);
+  const b = parseInt(n.slice(4, 6), 16);
+  return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+}
+
+function wrap(text, x, y, width) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  words.forEach((word) => {
+    const next = line ? line + " " + word : word;
+    if (ctx.measureText(next).width > width && line) { lines.push(line); line = word; }
+    else line = next;
+  });
+  if (line) lines.push(line);
+  lines.forEach((row, i) => ctx.fillText(row, x, y + (i - (lines.length - 1) / 2) * 14));
+}
+
+function round(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+window.ctrl.onWheel(paint);
+</script>
+</body>
+</html>
