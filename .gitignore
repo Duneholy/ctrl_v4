@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+__pycache__/
+*.pyc
+*.user
+.vs/
+_t/
+switchboard.json
+ctrl_v4.exe
