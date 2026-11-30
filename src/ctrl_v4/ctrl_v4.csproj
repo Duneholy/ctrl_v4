@@ -15,7 +15,7 @@
     <NoWarn>$(NoWarn);WFAC010;CA1416</NoWarn>
 
     <!-- What Windows shows in the file's Properties → Details. -->
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <Product>ctrl_v4</Product>
     <AssemblyTitle>ctrl_v4</AssemblyTitle>
     <Description>Hold Ctrl+V a moment longer to paste it differently.</Description>

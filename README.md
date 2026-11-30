@@ -60,7 +60,7 @@ The ready file is in [releases](https://github.com/Duneholy/ctrl_v4/releases). A
 
 On a Mac, paste is Command+V. Hold Command and V a little longer and the wheel opens the same way.
 
-Download **`ctrl_v4-1.2.0-arm64.dmg`** (Apple Silicon) or **`ctrl_v4-1.2.0.dmg`** (Intel) from [releases](https://github.com/Duneholy/ctrl_v4/releases).
+Download **`ctrl_v4-1.2.1-arm64.dmg`** on Apple Silicon, or **`ctrl_v4-1.2.1-x64.dmg`** on an Intel Mac, from [releases](https://github.com/Duneholy/ctrl_v4/releases). On Apple Silicon the Intel image asks for Rosetta and cannot open the wheel: Command+V then just pastes again and again.
 
 1. Open the disk image.
 2. Run **`Install ctrl_v4.command`**. If macOS asks the first time, choose Open.

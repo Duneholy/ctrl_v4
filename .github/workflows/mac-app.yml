@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the disk images to
+        default: v1.2.1
+        required: false
 
 permissions:
   contents: write
@@ -32,9 +37,9 @@ jobs:
       - name: Attach Mac builds to this release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || 'v1.2.0' }}
+          tag_name: ${{ github.event.release.tag_name || inputs.tag }}
           files: |
             dist/*.dmg
-            dist/*-mac.zip
+            dist/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,7 +1,7 @@
 {
   "name": "ctrl_v4",
   "productName": "ctrl_v4",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Hold Command+V a moment longer to paste it differently.",
   "author": "Yury Mikhno",
   "main": "desktop/main.js",
@@ -28,6 +28,7 @@
       "extendInfo": {
         "LSUIElement": true
       },
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
       "target": [
         { "target": "dmg", "arch": ["arm64", "x64"] },
         { "target": "zip", "arch": ["arm64", "x64"] }

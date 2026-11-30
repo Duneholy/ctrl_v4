@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, screen, shell, systemPreferences } = require("electron");
+const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const koffi = require("koffi");
@@ -27,7 +28,10 @@ let tray = null;
 let wheel = null;
 let tap = null;
 let tapCallback = null;
+let tapSource = null;
 let pending = false;
+let chord = false;
+let cancelled = false;
 let open = false;
 let downAt = 0;
 let sections = [];
@@ -62,6 +66,20 @@ function saveSettings() {
   fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
 }
 
+function logLine(line) {
+  try {
+    const file = path.join(app.getPath("userData"), "ctrl_v4.log");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, new Date().toISOString() + "  " + line + "\n");
+  } catch { /* the log is optional */ }
+}
+
+function runningUnderRosetta() {
+  try {
+    return execFileSync("/usr/sbin/sysctl", ["-n", "sysctl.proc_translated"], { encoding: "utf8" }).trim() === "1";
+  } catch { return false; }
+}
+
 function installTap() {
   const cg = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
   const cf = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
@@ -79,17 +97,34 @@ function installTap() {
   const CFRunLoopAddSource = cf.func("void CFRunLoopAddSource(void *loop, void *source, void *mode)");
   const CFStringCreateWithCString = cf.func("void *CFStringCreateWithCString(void *alloc, str text, uint32 encoding)");
   const CFRelease = cf.func("void CFRelease(void *item)");
+  try { cg.func("bool CGRequestListenEventAccess()")(); } catch { /* macOS before 10.15 */ }
+  try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* older macOS */ }
 
+  // Posted downstream of the session tap, so the paste is not seen again and cannot loop.
+  const ANNOTATED = 2;
   function sendCommandV() {
     for (const down of [true, false]) {
       const event = CGEventCreateKeyboardEvent(null, V_CODE, down);
       CGEventSetFlags(event, CMD);
       CGEventSetIntegerValueField(event, USER_DATA, MARK);
-      CGEventPost(0, event);
+      CGEventPost(ANNOTATED, event);
       CFRelease(event);
     }
   }
   global.sendCommandV = sendCommandV;
+
+  function eventFlags(event) {
+    const raw = CGEventGetFlags(event);
+    return typeof raw === "bigint" ? raw : BigInt(raw);
+  }
+
+  function drop(event) {
+    try {
+      CGEventSetFlags(event, 0n);
+      CGEventSetIntegerValueField(event, KEYCODE, 0xFF);
+    } catch { /* returning null still drops it when the tap is active */ }
+    return null;
+  }
 
   tapCallback = koffi.register((proxy, type, event) => {
     try {
@@ -99,39 +134,52 @@ function installTap() {
       }
       if (Number(CGEventGetIntegerValueField(event, USER_DATA)) === MARK) return event;
       const code = Number(CGEventGetIntegerValueField(event, KEYCODE));
-      const flags = BigInt(CGEventGetFlags(event));
+      const flags = eventFlags(event);
       const down = type === KEY_DOWN;
       const command = (flags & CMD) !== 0n;
       const extra = (flags & (SHIFT | ALT | CTRL)) !== 0n;
-      if (pending && down && code === V_CODE) return null;
-      if (!open && down && code === V_CODE && command && !extra && settings.on && !dialogOpen) {
-        pending = true;
-        downAt = Date.now();
-        return null;
-      }
-      if (pending && !down && code === V_CODE) {
+      if (code === V_CODE && (chord || (!open && down && command && !extra && settings.on && !dialogOpen))) {
+        if (down && !chord) {
+          chord = true;
+          pending = true;
+          downAt = Date.now();
+          return drop(event);
+        }
+        if (down) return drop(event);
+        const wasOpen = open;
+        const skip = cancelled;
+        chord = false;
         pending = false;
-        setImmediate(sendCommandV);
-        return null;
-      }
-      if (open && !down && code === V_CODE) {
-        setImmediate(() => finish(true));
-        return null;
+        cancelled = false;
+        if (!skip) {
+          if (wasOpen) setImmediate(() => finish(true));
+          else setImmediate(sendCommandV);
+        }
+        return drop(event);
       }
       if (open && down && code === ESC_CODE) {
+        cancelled = true;
         setImmediate(() => finish(false));
-        return null;
+        return drop(event);
       }
     } catch { /* let the key through */ }
     return event;
   }, koffi.pointer(Tap));
 
-  tap = CGEventTapCreate(1, 0, 0, (1n << 10n) | (1n << 11n), tapCallback, null);
+  // Key down and key up. A number, not a BigInt: a zero mask would create a tap that never fires.
+  const mask = (1 << KEY_DOWN) | (1 << KEY_UP);
+  tap = CGEventTapCreate(1, 0, 0, mask, tapCallback, null);
   if (!tap) return false;
-  const source = CFMachPortCreateRunLoopSource(null, tap, 0);
-  const mode = CFStringCreateWithCString(null, "kCFRunLoopCommonModes", 0x08000100);
-  CFRunLoopAddSource(CFRunLoopGetMain(), source, mode);
-  CFRelease(mode);
+  tapSource = CFMachPortCreateRunLoopSource(null, tap, 0);
+  const loop = CFRunLoopGetMain();
+  const addMode = (symbol, name) => {
+    let mode = null;
+    try { mode = cf.symbol(symbol, "void*"); } catch { mode = null; }
+    if (!mode) mode = CFStringCreateWithCString(null, name, 0x08000100);
+    CFRunLoopAddSource(loop, tapSource, mode);
+  };
+  addMode("kCFRunLoopDefaultMode", "kCFRunLoopDefaultMode");
+  addMode("kCFRunLoopCommonModes", "kCFRunLoopCommonModes");
   CGEventTapEnable(tap, true);
   return true;
 }
@@ -177,7 +225,6 @@ function showWheel() {
   sections = sectionsFor(text, settings, history);
   if (!sections.length) {
     pending = false;
-    global.sendCommandV();
     return;
   }
   pending = false;
@@ -340,7 +387,7 @@ function askForPermission() {
   dialog.showMessageBox({
     type: "warning",
     message: "ctrl_v4 needs permission to see Command+V.",
-    detail: "Open System Settings, Privacy & Security, Input Monitoring, and enable ctrl_v4. Then launch it again.",
+    detail: "System Settings, Privacy & Security: enable ctrl_v4 under Input Monitoring and under Accessibility. Then quit ctrl_v4 and open it again. A copy still running does not receive the permission.",
     buttons: ["Open Settings", "Quit"],
   }).then(({ response }) => {
     if (response === 0) {
@@ -352,6 +399,16 @@ function askForPermission() {
 
 app.whenReady().then(() => {
   settings = loadSettings();
+  if (runningUnderRosetta()) {
+    logLine("refusing Intel build under Rosetta");
+    dialog.showMessageBox({
+      type: "warning",
+      message: "This Mac needs the Apple Silicon build.",
+      detail: "Эта копия собрана для Intel и запущена через Rosetta. Она не видит Command+V, поэтому текст вставляется как раньше, много раз.\n\nСкачайте ctrl_v4-" + app.getVersion() + "-arm64.dmg, запустите Install ctrl_v4.command и откройте уже эту копию.",
+      buttons: ["OK"],
+    }).then(() => app.quit());
+    return;
+  }
   if (app.dock) app.dock.hide();
   wheel = new BrowserWindow({
     width: 420,
@@ -387,10 +444,12 @@ app.whenReady().then(() => {
   let hooked = false;
   try { hooked = installTap(); }
   catch (error) {
+    logLine("keyboard tap failed: " + (error && error.message || error));
     dialog.showErrorBox("ctrl_v4", String(error && error.stack || error));
     app.quit();
     return;
   }
+  logLine(hooked ? "keyboard tap on" : "keyboard tap was not created");
   if (!hooked) askForPermission();
   setInterval(() => {
     if (pending && !open && Date.now() - downAt >= settings.holdMs) showWheel();
