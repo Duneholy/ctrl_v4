@@ -9,7 +9,7 @@
     "koffi": "^2.14.1"
   },
   "build": {
-    "appId": "com.duneholy.ctrl_v4",
+    "appId": "com.duneholy.ctrlv4",
     "productName": "ctrl_v4",
     "asar": true,
     "asarUnpack": ["**/*.node"],
@@ -24,14 +24,13 @@
       "icon": "desktop/icon.png",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "identity": null,
       "extendInfo": {
         "LSUIElement": true
       },
-      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "artifactName": "${productName}-${version}.${ext}",
       "target": [
-        { "target": "dmg", "arch": ["arm64", "x64"] },
-        { "target": "zip", "arch": ["arm64", "x64"] }
+        { "target": "dmg", "arch": ["universal"] },
+        { "target": "zip", "arch": ["universal"] }
       ]
     },
     "dmg": {

@@ -20,6 +20,7 @@ const KEYCODE = 9;
 
 const defaults = {
   on: true, holdMs: 300, plain: true, list: true, recent: true, table: true, accent: "314B8E", opacity: 10,
+  permissionHintDismissed: false,
 };
 
 let settings = { ...defaults };
@@ -40,6 +41,18 @@ let historyRow = -1;
 let lastClip = "";
 let suspended = false;
 let dialogOpen = false;
+let wheelCapturing = false;
+let mouseTap = null;
+let mouseCallback = null;
+let swallowMouseUp = false;
+
+const DISK = { cx: 210, cy: 180, outer: 128, inner: 50 };
+const LEFT_DOWN = 1;
+const LEFT_UP = 2;
+const RIGHT_DOWN = 3;
+const RIGHT_UP = 4;
+const OTHER_DOWN = 25;
+const OTHER_UP = 26;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
@@ -80,48 +93,114 @@ function runningUnderRosetta() {
   } catch { return false; }
 }
 
-function installTap() {
-  const cg = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+const coreGraphics = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+let CGPreflightListenEventAccess = null;
+let CGRequestListenEventAccess = null;
+let AXIsProcessTrusted = null;
+try {
+  CGPreflightListenEventAccess = coreGraphics.func("bool CGPreflightListenEventAccess()");
+  CGRequestListenEventAccess = coreGraphics.func("bool CGRequestListenEventAccess()");
+} catch { /* macOS before 10.15 */ }
+try {
+  const appServices = koffi.load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices");
+  AXIsProcessTrusted = appServices.func("bool AXIsProcessTrusted()");
+} catch { /* older macOS */ }
+
+let permissionDialogShown = false;
+let lastPermissionLog = "";
+let installTapFailLogged = false;
+
+function permissionState() {
+  let accessibility = false;
+  try {
+    accessibility = systemPreferences.isTrustedAccessibilityClient(false);
+    if (!accessibility && AXIsProcessTrusted) accessibility = AXIsProcessTrusted();
+  } catch { accessibility = false; }
+  let inputMonitoring = true;
+  try {
+    if (CGPreflightListenEventAccess) inputMonitoring = CGPreflightListenEventAccess();
+  } catch { inputMonitoring = true; }
+  return { accessibility, inputMonitoring, ready: accessibility && inputMonitoring };
+}
+
+function permissionSummary(state) {
+  const missing = [];
+  if (!state.accessibility) {
+    missing.push("Device management & data access / Управление устройством и доступ к данным");
+  }
+  if (!state.inputMonitoring) missing.push("Input Monitoring / Мониторинг ввода");
+  return missing;
+}
+
+function openPrivacySettings(state = permissionState()) {
+  if (!state.accessibility) {
+    shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility");
+    return;
+  }
+  if (!state.inputMonitoring) {
+    shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent");
+    return;
+  }
+  shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility");
+  setTimeout(() => {
+    shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent");
+  }, 600);
+}
+
+function requestMissingPermissions() {
+  const state = permissionState();
+  if (!state.accessibility) {
+    try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* older macOS */ }
+  }
+  if (!state.inputMonitoring && CGRequestListenEventAccess) {
+    try { CGRequestListenEventAccess(); } catch { /* older macOS */ }
+  }
+}
+
+const tapNative = { ready: false };
+
+function initTapNative() {
+  if (tapNative.ready) return;
+  const cg = coreGraphics;
   const cf = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
   const Tap = koffi.proto("void *Tap(void *proxy, uint32 type, void *event, void *refcon)");
-  const CGEventTapCreate = cg.func("void *CGEventTapCreate(uint32 tap, uint32 place, uint32 options, uint64 mask, Tap *callback, void *refcon)");
-  const CGEventTapEnable = cg.func("void CGEventTapEnable(void *tap, bool enable)");
-  const CGEventGetIntegerValueField = cg.func("int64 CGEventGetIntegerValueField(void *event, uint32 field)");
-  const CGEventGetFlags = cg.func("uint64 CGEventGetFlags(void *event)");
-  const CGEventCreateKeyboardEvent = cg.func("void *CGEventCreateKeyboardEvent(void *source, uint16 key, bool down)");
-  const CGEventSetFlags = cg.func("void CGEventSetFlags(void *event, uint64 flags)");
-  const CGEventSetIntegerValueField = cg.func("void CGEventSetIntegerValueField(void *event, uint32 field, int64 value)");
-  const CGEventPost = cg.func("void CGEventPost(uint32 tap, void *event)");
-  const CFMachPortCreateRunLoopSource = cf.func("void *CFMachPortCreateRunLoopSource(void *alloc, void *port, int64 order)");
-  const CFRunLoopGetMain = cf.func("void *CFRunLoopGetMain()");
-  const CFRunLoopAddSource = cf.func("void CFRunLoopAddSource(void *loop, void *source, void *mode)");
-  const CFStringCreateWithCString = cf.func("void *CFStringCreateWithCString(void *alloc, str text, uint32 encoding)");
-  const CFRelease = cf.func("void CFRelease(void *item)");
-  try { cg.func("bool CGRequestListenEventAccess()")(); } catch { /* macOS before 10.15 */ }
-  try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* older macOS */ }
+  tapNative.CGEventTapCreate = cg.func("void *CGEventTapCreate(uint32 tap, uint32 place, uint32 options, uint64 mask, Tap *callback, void *refcon)");
+  tapNative.CGEventTapEnable = cg.func("void CGEventTapEnable(void *tap, bool enable)");
+  tapNative.CGEventGetIntegerValueField = cg.func("int64 CGEventGetIntegerValueField(void *event, uint32 field)");
+  tapNative.CGEventGetFlags = cg.func("uint64 CGEventGetFlags(void *event)");
+  tapNative.CGEventCreateKeyboardEvent = cg.func("void *CGEventCreateKeyboardEvent(void *source, uint16 key, bool down)");
+  tapNative.CGEventSetFlags = cg.func("void CGEventSetFlags(void *event, uint64 flags)");
+  tapNative.CGEventSetIntegerValueField = cg.func("void CGEventSetIntegerValueField(void *event, uint32 field, int64 value)");
+  tapNative.CGEventPost = cg.func("void CGEventPost(uint32 tap, void *event)");
+  tapNative.CFMachPortCreateRunLoopSource = cf.func("void *CFMachPortCreateRunLoopSource(void *alloc, void *port, int64 order)");
+  tapNative.CFRunLoopGetMain = cf.func("void *CFRunLoopGetMain()");
+  tapNative.CFRunLoopAddSource = cf.func("void CFRunLoopAddSource(void *loop, void *source, void *mode)");
+  tapNative.CFStringCreateWithCString = cf.func("void *CFStringCreateWithCString(void *alloc, str text, uint32 encoding)");
+  tapNative.CFRelease = cf.func("void CFRelease(void *item)");
+  tapNative.cf = cf;
+  tapNative.Tap = Tap;
 
-  // Posted downstream of the session tap, so the paste is not seen again and cannot loop.
   const ANNOTATED = 2;
   function sendCommandV() {
     for (const down of [true, false]) {
-      const event = CGEventCreateKeyboardEvent(null, V_CODE, down);
-      CGEventSetFlags(event, CMD);
-      CGEventSetIntegerValueField(event, USER_DATA, MARK);
-      CGEventPost(ANNOTATED, event);
-      CFRelease(event);
+      const event = tapNative.CGEventCreateKeyboardEvent(null, V_CODE, down);
+      tapNative.CGEventSetFlags(event, CMD);
+      tapNative.CGEventSetIntegerValueField(event, USER_DATA, MARK);
+      tapNative.CGEventPost(ANNOTATED, event);
+      tapNative.CFRelease(event);
     }
   }
   global.sendCommandV = sendCommandV;
 
   function eventFlags(event) {
-    const raw = CGEventGetFlags(event);
+    const raw = tapNative.CGEventGetFlags(event);
     return typeof raw === "bigint" ? raw : BigInt(raw);
   }
 
   function drop(event) {
     try {
-      CGEventSetFlags(event, 0n);
-      CGEventSetIntegerValueField(event, KEYCODE, 0xFF);
+      tapNative.CGEventSetFlags(event, 0n);
+      tapNative.CGEventSetIntegerValueField(event, KEYCODE, 0xFF);
     } catch { /* returning null still drops it when the tap is active */ }
     return null;
   }
@@ -129,11 +208,11 @@ function installTap() {
   tapCallback = koffi.register((proxy, type, event) => {
     try {
       if (type === TAP_TIMEOUT || type === 0xFFFFFFFF) {
-        if (tap) CGEventTapEnable(tap, true);
+        if (tap) tapNative.CGEventTapEnable(tap, true);
         return event;
       }
-      if (Number(CGEventGetIntegerValueField(event, USER_DATA)) === MARK) return event;
-      const code = Number(CGEventGetIntegerValueField(event, KEYCODE));
+      if (Number(tapNative.CGEventGetIntegerValueField(event, USER_DATA)) === MARK) return event;
+      const code = Number(tapNative.CGEventGetIntegerValueField(event, KEYCODE));
       const flags = eventFlags(event);
       const down = type === KEY_DOWN;
       const command = (flags & CMD) !== 0n;
@@ -166,22 +245,95 @@ function installTap() {
     return event;
   }, koffi.pointer(Tap));
 
-  // Key down and key up. A number, not a BigInt: a zero mask would create a tap that never fires.
+  mouseCallback = koffi.register((proxy, type, event) => {
+    try {
+      if (type === TAP_TIMEOUT || type === 0xFFFFFFFF) {
+        if (mouseTap) tapNative.CGEventTapEnable(mouseTap, true);
+        return event;
+      }
+      if ((type === LEFT_UP || type === RIGHT_UP || type === OTHER_UP) && swallowMouseUp) {
+        swallowMouseUp = false;
+        return null;
+      }
+      if (!open || (type !== LEFT_DOWN && type !== RIGHT_DOWN && type !== OTHER_DOWN)) return event;
+      const cursor = screen.getCursorScreenPoint();
+      if (locate(cursor, false) === "outside") return event;
+      swallowMouseUp = true;
+      const picked = { x: cursor.x, y: cursor.y };
+      if (type === LEFT_DOWN) setImmediate(() => pickAt(picked));
+      else setImmediate(() => { cancelled = true; finish(false); });
+      return null;
+    } catch { /* let the click through */ }
+    return event;
+  }, koffi.pointer(Tap));
+
+  tapNative.ready = true;
+}
+
+function addTapToRunLoop(port) {
+  const source = tapNative.CFMachPortCreateRunLoopSource(null, port, 0);
+  const loop = tapNative.CFRunLoopGetMain();
+  // symbol() is the address of the exported pointer. CFRunLoop needs the CFString it points to.
+  const common = koffi.decode(tapNative.cf.symbol("kCFRunLoopCommonModes", "void*"), "void*");
+  const normal = koffi.decode(tapNative.cf.symbol("kCFRunLoopDefaultMode", "void*"), "void*");
+  tapNative.CFRunLoopAddSource(loop, source, common);
+  tapNative.CFRunLoopAddSource(loop, source, normal);
+  return source;
+}
+
+function installTap() {
+  if (tap) return true;
+  initTapNative();
   const mask = (1 << KEY_DOWN) | (1 << KEY_UP);
-  tap = CGEventTapCreate(1, 0, 0, mask, tapCallback, null);
+  tap = tapNative.CGEventTapCreate(1, 0, 0, mask, tapCallback, null);
   if (!tap) return false;
-  tapSource = CFMachPortCreateRunLoopSource(null, tap, 0);
-  const loop = CFRunLoopGetMain();
-  const addMode = (symbol, name) => {
-    let mode = null;
-    try { mode = cf.symbol(symbol, "void*"); } catch { mode = null; }
-    if (!mode) mode = CFStringCreateWithCString(null, name, 0x08000100);
-    CFRunLoopAddSource(loop, tapSource, mode);
-  };
-  addMode("kCFRunLoopDefaultMode", "kCFRunLoopDefaultMode");
-  addMode("kCFRunLoopCommonModes", "kCFRunLoopCommonModes");
-  CGEventTapEnable(tap, true);
+  if (!tapSource) tapSource = addTapToRunLoop(tap);
+  tapNative.CGEventTapEnable(tap, true);
   return true;
+}
+
+function installMouseTap() {
+  if (mouseTap) return true;
+  initTapNative();
+  const mask = (1 << LEFT_DOWN) | (1 << LEFT_UP) | (1 << RIGHT_DOWN) | (1 << RIGHT_UP) | (1 << OTHER_DOWN) | (1 << OTHER_UP);
+  mouseTap = tapNative.CGEventTapCreate(1, 0, 0, mask, mouseCallback, null);
+  if (!mouseTap) {
+    logLine("mouse tap was not created");
+    return false;
+  }
+  addTapToRunLoop(mouseTap);
+  tapNative.CGEventTapEnable(mouseTap, true);
+  logLine("mouse tap on");
+  return true;
+}
+
+function tryHookKeyboard() {
+  if (tap) {
+    if (!mouseTap) installMouseTap();
+    return true;
+  }
+  const state = permissionState();
+  const line = `accessibility=${state.accessibility} inputMonitoring=${state.inputMonitoring}`;
+  if (line !== lastPermissionLog) {
+    lastPermissionLog = line;
+    logLine(`permissions ${line}`);
+  }
+  try {
+    const hooked = installTap();
+    if (hooked) {
+      settings.permissionHintDismissed = false;
+      saveSettings();
+      logLine("keyboard tap on");
+      installMouseTap();
+    } else if (!installTapFailLogged) {
+      installTapFailLogged = true;
+      logLine("keyboard tap was not created");
+    }
+    return hooked;
+  } catch (error) {
+    logLine("keyboard tap failed: " + (error && error.message || error));
+    return false;
+  }
 }
 
 function preview(text) {
@@ -189,15 +341,41 @@ function preview(text) {
   return line.length > 48 ? line.slice(0, 48) + "…" : line;
 }
 
+function cardFor(section) {
+  if (!section) return null;
+  if (section.id === "plain") {
+    const text = section.text;
+    return { title: "Plain text", meta: text.length + " characters, no formatting", body: text.slice(0, 500) };
+  }
+  if (section.id === "list") {
+    const items = section.text.split("\n").filter(Boolean);
+    return { title: "As a list", meta: items.length + (items.length === 1 ? " item" : " items") + " · one bullet per line", body: items.slice(0, 8).join("\n") };
+  }
+  if (section.id === "table") {
+    const rows = section.text.split("\n").filter(Boolean);
+    const cols = rows[0] ? rows[0].split("\t").length : 0;
+    const body = rows.slice(0, 6).map((row) => row.split("\t").join("  ")).join("\n");
+    return { title: "As a table", meta: rows.length + " rows × " + cols + " columns", body };
+  }
+  return null;
+}
+
 function pushWheel() {
   if (!wheel || wheel.isDestroyed()) return;
+  const aimed = aim >= 0 ? sections[aim] : null;
+  const row = Math.max(historyRow, 0);
+  let pill = "Paste";
+  if (aimed && aimed.id === "history" && history.items.length) pill = (row + 1) + " / " + history.items.length;
+  else if (aimed) pill = aimed.label;
   wheel.webContents.send("wheel", {
     sections: sections.map((item) => ({ id: item.id, label: item.label })),
     aim,
     accent: "#" + settings.accent,
     opacity: settings.opacity,
     history: history.items.map(preview),
-    row: Math.max(historyRow, 0),
+    row,
+    pill,
+    card: aimed && aimed.id !== "history" ? cardFor(aimed) : null,
   });
 }
 
@@ -208,6 +386,63 @@ function setAim(next) {
     if (historyRow < 0) historyRow = 0;
   } else historyRow = -1;
   pushWheel();
+}
+
+function setWheelCapture(on) {
+  if (!wheel || wheel.isDestroyed() || wheelCapturing === on) return;
+  wheelCapturing = on;
+  if (on) wheel.setIgnoreMouseEvents(false);
+  else wheel.setIgnoreMouseEvents(true, { forward: true });
+}
+
+function locate(cursor, apply) {
+  if (!wheel || wheel.isDestroyed()) return "outside";
+  const bounds = wheel.getBounds();
+  const x = cursor.x - bounds.x;
+  const y = cursor.y - bounds.y;
+  const dx = x - DISK.cx;
+  const dy = y - DISK.cy;
+  const dist = Math.hypot(dx, dy);
+  const count = sections.length;
+  const historyIndex = sections.findIndex((item) => item.id === "history");
+  const menuTop = DISK.cy + DISK.outer + 16;
+  const rowY = y - (menuTop + 28);
+  const onHistoryRow = historyIndex >= 0 && history.items.length && x >= 48 && x <= 372 && rowY >= 0 && rowY <= 22 * history.items.length;
+  if (onHistoryRow) {
+    const row = Math.min(history.items.length - 1, Math.floor(rowY / 22));
+    if (apply) {
+      if (aim !== historyIndex) setAim(historyIndex);
+      if (row !== historyRow) { historyRow = row; pushWheel(); }
+    }
+    return "history";
+  }
+  if (count && dist <= DISK.inner) {
+    if (apply) setAim(-1);
+    return "center";
+  }
+  if (count && dist <= DISK.outer + 6) {
+    const span = 360 / count;
+    let rel = (Math.atan2(dy, dx) * 180 / Math.PI + 90 + span / 2) % 360;
+    if (rel < 0) rel += 360;
+    const next = Math.floor(rel / span) % count;
+    if (aim >= 0 && sections[aim] && sections[aim].id === "history") {
+      const onOtherLabel = next !== aim && dist >= 40 && dist <= 95;
+      const towardMenu = dy > 30 && Math.abs(dx) < 220;
+      if (towardMenu && !onOtherLabel) return "history";
+    }
+    if (apply) setAim(next);
+    return "section";
+  }
+  if (aim >= 0 && sections[aim] && x >= 24 && x <= 396 && y >= menuTop) {
+    const historyOpen = sections[aim].id === "history" && history.items.length;
+    const height = historyOpen ? 36 + 22 * history.items.length : 160;
+    if (y <= menuTop + height) return sections[aim].id === "history" ? "history" : "card";
+  }
+  return "outside";
+}
+
+function pointerOverWheel(cursor) {
+  return locate(cursor, false) !== "outside";
 }
 
 function placeWheel() {
@@ -234,6 +469,7 @@ function showWheel() {
   placeWheel();
   wheel.showInactive();
   pushWheel();
+  setWheelCapture(pointerOverWheel(screen.getCursorScreenPoint()));
 }
 
 function chosenText() {
@@ -242,17 +478,17 @@ function chosenText() {
   return sections[aim].text;
 }
 
-function finish(paste) {
-  const text = paste ? chosenText() : null;
-  open = false;
-  pending = false;
-  aim = -1;
-  if (wheel && !wheel.isDestroyed()) wheel.hide();
-  if (!text) return;
+function pasteOriginal(how) {
+  logLine("pasted original" + (how === "click" ? ", by click" : ""));
+  if (global.sendCommandV) global.sendCommandV();
+}
+
+function pasteText(text, how) {
   suspended = true;
   const previous = clipboard.readText();
   clipboard.writeText(text);
-  global.sendCommandV();
+  if (global.sendCommandV) global.sendCommandV();
+  logLine("pasted " + text.length + " characters" + (how === "click" ? ", by click" : ""));
   setTimeout(() => {
     clipboard.writeText(previous);
     lastClip = previous;
@@ -260,34 +496,44 @@ function finish(paste) {
   }, 180);
 }
 
+let wheelReleaseHold = 0;
+
+function hideWheelNow() {
+  wheelReleaseHold = 0;
+  setWheelCapture(false);
+  if (wheel && !wheel.isDestroyed()) wheel.hide();
+}
+
+function finish(paste, how) {
+  if (!open) return;
+  const original = paste && aim < 0;
+  const text = paste && !original ? chosenText() : null;
+  const holdRelease = how === "click" && !swallowMouseUp;
+  open = false;
+  pending = false;
+  aim = -1;
+  historyRow = -1;
+  if (holdRelease) {
+    const token = ++wheelReleaseHold;
+    setWheelCapture(true);
+    setTimeout(() => { if (wheelReleaseHold === token) hideWheelNow(); }, 700);
+  } else hideWheelNow();
+  if (original) pasteOriginal(how);
+  else if (text) pasteText(text, how);
+}
+
+function pickAt(cursor) {
+  if (!open) return;
+  cancelled = true;
+  locate(cursor, true);
+  finish(true, "click");
+}
+
 function track() {
   if (!open || !wheel || wheel.isDestroyed()) return;
   const cursor = screen.getCursorScreenPoint();
-  const bounds = wheel.getBounds();
-  const dx = cursor.x - (bounds.x + 210);
-  const dy = cursor.y - (bounds.y + 180);
-  const dist = Math.hypot(dx, dy);
-  const count = sections.length;
-  if (!count || dist < 30) { setAim(-1); return; }
-  const localX = cursor.x - bounds.x;
-  const rowY = cursor.y - (bounds.y + 180 + 128 + 16 + 28);
-  const historyIndex = sections.findIndex((item) => item.id === "history");
-  if (historyIndex >= 0 && history.items.length && localX >= 48 && localX <= 372 && rowY >= 0 && rowY <= 22 * history.items.length) {
-    const row = Math.min(history.items.length - 1, Math.floor(rowY / 22));
-    if (aim !== historyIndex) setAim(historyIndex);
-    if (row !== historyRow) { historyRow = row; pushWheel(); }
-    return;
-  }
-  const span = 360 / count;
-  let rel = (Math.atan2(dy, dx) * 180 / Math.PI + 90 + span / 2) % 360;
-  if (rel < 0) rel += 360;
-  const next = Math.floor(rel / span) % count;
-  if (aim >= 0 && sections[aim] && sections[aim].id === "history") {
-    const onOtherLabel = next !== aim && dist >= 40 && dist <= 95;
-    const towardMenu = dy > 30 && Math.abs(dx) < 220;
-    if (towardMenu && !onOtherLabel) return;
-  }
-  setAim(next);
+  const zone = locate(cursor, true);
+  setWheelCapture(zone !== "outside");
 }
 
 function noteClip() {
@@ -366,8 +612,9 @@ function buildMenu() {
     click: () => { settings[key] = settings[key] === false; saveSettings(); },
   });
   return Menu.buildFromTemplate([
-    { label: settings.on ? "Hold Command+V a moment longer" : "Off: Command+V is left alone", enabled: false },
-    { label: "On", type: "checkbox", checked: !!settings.on, click: () => { settings.on = !settings.on; saveSettings(); } },
+    { label: "ctrl_v4, Duneholy", enabled: false },
+    { label: tap ? "Keyboard hook: on" : "Keyboard hook: off", enabled: false },
+    { label: settings.on ? "On" : "Off", type: "checkbox", checked: !!settings.on, click: () => { settings.on = !settings.on; saveSettings(); } },
     { label: "Hold for", submenu: hold },
     { label: "Sections", submenu: [
       section("As a table", "table"),
@@ -378,24 +625,55 @@ function buildMenu() {
     { label: "Section color…", click: () => pickColor() },
     { label: "Section Transparency…", click: () => pickTransparency() },
     { type: "separator" },
+    { label: "Permissions", submenu: [
+      { label: "Device management & data access", click: () => shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") },
+      { label: "Input Monitoring", click: () => shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent") },
+      { label: "Request macOS prompts once", click: () => requestMissingPermissions() },
+      { label: "Retry keyboard hook", click: () => tryHookKeyboard() },
+    ] },
+    { type: "separator" },
     { label: "Quit ctrl_v4", click: () => app.quit() },
   ]);
 }
 
-function askForPermission() {
-  try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* older macOS */ }
+function askForPermission(state = permissionState()) {
+  if (permissionDialogShown || tap || settings.permissionHintDismissed) return;
+  permissionDialogShown = true;
+  dialogOpen = true;
+  const missing = permissionSummary(state);
+  const list = missing.length
+    ? missing.map((item) => "• " + item).join("\n")
+    : "• Device management & data access / Управление устройством и доступ к данным\n• Input Monitoring / Мониторинг ввода";
   dialog.showMessageBox({
     type: "warning",
-    message: "ctrl_v4 needs permission to see Command+V.",
-    detail: "System Settings, Privacy & Security: enable ctrl_v4 under Input Monitoring and under Accessibility. Then quit ctrl_v4 and open it again. A copy still running does not receive the permission.",
-    buttons: ["Open Settings", "Quit"],
+    message: "ctrl_v4 needs access to Command+V.",
+    detail: "System Settings → Privacy & Security:\n" + list + "\n\nThere is no separate \"Universal Access\" item on recent macOS: use \"Device management & data access\".\nTurn ctrl_v4 on in both places (after reinstall, toggle off and on). Tray → Permissions → Retry keyboard hook.",
+    buttons: ["Open Settings", "Later"],
   }).then(({ response }) => {
-    if (response === 0) {
-      shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent");
-    }
-    app.quit();
+    dialogOpen = false;
+    settings.permissionHintDismissed = true;
+    saveSettings();
+    if (response === 0) openPrivacySettings(permissionState());
   });
 }
+
+ipcMain.on("wheel-release", () => {
+  if (open || !wheelReleaseHold) return;
+  hideWheelNow();
+});
+
+ipcMain.on("wheel-pick", (_event, point) => {
+  if (!open || !wheel || wheel.isDestroyed() || !point) return;
+  const bounds = wheel.getBounds();
+  const cursor = { x: bounds.x + Number(point.x), y: bounds.y + Number(point.y) };
+  if (locate(cursor, false) === "outside") return;
+  if (Number(point.button) !== 0) {
+    cancelled = true;
+    finish(false);
+    return;
+  }
+  pickAt(cursor);
+});
 
 app.whenReady().then(() => {
   settings = loadSettings();
@@ -404,7 +682,7 @@ app.whenReady().then(() => {
     dialog.showMessageBox({
       type: "warning",
       message: "This Mac needs the Apple Silicon build.",
-      detail: "Эта копия собрана для Intel и запущена через Rosetta. Она не видит Command+V, поэтому текст вставляется как раньше, много раз.\n\nСкачайте ctrl_v4-" + app.getVersion() + "-arm64.dmg, запустите Install ctrl_v4.command и откройте уже эту копию.",
+      detail: "Эта копия собрана для Intel и запущена через Rosetta. Она не видит Command+V, поэтому текст вставляется как раньше, много раз.\n\nСкачайте ctrl_v4-" + app.getVersion() + ".dmg, запустите Install ctrl_v4.command и откройте уже эту копию.",
       buttons: ["OK"],
     }).then(() => app.quit());
     return;
@@ -429,28 +707,23 @@ app.whenReady().then(() => {
       backgroundThrottling: false,
     },
   });
-  wheel.setIgnoreMouseEvents(true);
+  wheel.setIgnoreMouseEvents(true, { forward: true });
   wheel.setAlwaysOnTop(true, "screen-saver");
   wheel.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   wheel.loadFile(path.join(__dirname, "wheel.html"));
 
   const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png"));
   tray = new Tray(icon.resize({ width: 18, height: 18 }));
-  tray.setToolTip("ctrl_v4");
+  tray.setToolTip("ctrl_v4, Duneholy");
   const pop = () => tray.popUpContextMenu(buildMenu());
   tray.on("click", pop);
   tray.on("right-click", pop);
 
-  let hooked = false;
-  try { hooked = installTap(); }
-  catch (error) {
-    logLine("keyboard tap failed: " + (error && error.message || error));
-    dialog.showErrorBox("ctrl_v4", String(error && error.stack || error));
-    app.quit();
-    return;
-  }
-  logLine(hooked ? "keyboard tap on" : "keyboard tap was not created");
+  const hooked = tryHookKeyboard();
   if (!hooked) askForPermission();
+  setInterval(() => {
+    if (!tap && tryHookKeyboard()) permissionDialogShown = false;
+  }, 2000);
   setInterval(() => {
     if (pending && !open && Date.now() - downAt >= settings.holdMs) showWheel();
     if (open) track();

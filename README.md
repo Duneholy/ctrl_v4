@@ -58,17 +58,13 @@ The ready file is in [releases](https://github.com/Duneholy/ctrl_v4/releases). A
 
 ### macOS
 
-On a Mac, paste is Command+V. Hold Command and V a little longer and the wheel opens the same way.
+On a Mac, paste is Command+V. Hold Command and V a little longer and the wheel opens. Click a section, or the center **Paste** button, to paste without letting go of the keys. The center pastes the copy in its original format. Esc closes the wheel and pastes nothing.
 
-Download **`ctrl_v4-1.2.1-arm64.dmg`** on Apple Silicon, or **`ctrl_v4-1.2.1-x64.dmg`** on an Intel Mac, from [releases](https://github.com/Duneholy/ctrl_v4/releases). On Apple Silicon the Intel image asks for Rosetta and cannot open the wheel: Command+V then just pastes again and again.
+1. Download **`ctrl_v4-1.2.1.dmg`** from [releases](https://github.com/Duneholy/ctrl_v4/releases). One disk image covers Apple Silicon and Intel Macs.
+2. Open the disk image and run **`Install ctrl_v4.command`**. If macOS asks the first time, choose Open.
+3. Turn **ctrl_v4** on under **Device management & data access** (Управление устройством и доступ к данным) and **Input Monitoring** (Мониторинг ввода). If a switch is already on from an older copy, remove that row and add `/Applications/ctrl_v4.app`.
 
-1. Open the disk image.
-2. Run **`Install ctrl_v4.command`**. If macOS asks the first time, choose Open.
-3. The installer puts ctrl_v4 in Applications, clears the download mark, and opens the app.
-
-After that, launch ctrl_v4 from Applications. The icon appears in the menu bar.
-
-The first launch asks for input permission. Without it the wheel does not open.
+The installer copies the app into Applications and signs that copy on this Mac. The disk image itself stays unsigned.
 
 ### Linux
 

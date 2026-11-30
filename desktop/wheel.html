@@ -13,6 +13,7 @@
 const canvas = document.getElementById("disk");
 const ctx = canvas.getContext("2d");
 const CX = 210, CY = 180, OUTER = 128, INNER = 50;
+const GAP = 4 * Math.PI / 180;
 
 function paint(state) {
   const ratio = window.devicePixelRatio || 1;
@@ -23,65 +24,208 @@ function paint(state) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, 420, 640);
   if (!state || !state.sections) return;
+
   const alpha = Math.max(10, Math.min(100, state.opacity || 10)) / 100;
   const accent = state.accent || "#314B8E";
-  ctx.fillStyle = "rgba(216,216,216," + alpha + ")";
+  const ink = "rgba(238,238,238," + alpha + ")";
+  const edge = "rgba(255,255,255," + (alpha * 0.85) + ")";
+
   ctx.beginPath();
   ctx.arc(CX, CY, OUTER, 0, Math.PI * 2);
   ctx.arc(CX, CY, INNER, 0, Math.PI * 2, true);
+  ctx.fillStyle = "rgba(34,34,34," + alpha + ")";
   ctx.fill("evenodd");
+
   const count = state.sections.length;
-  if (!count) return;
-  const span = Math.PI * 2 / count;
+  const span = count ? (Math.PI * 2) / count : 0;
   state.sections.forEach((section, i) => {
-    const a0 = -Math.PI / 2 + i * span - span / 2;
-    const a1 = a0 + span;
-    ctx.beginPath();
-    ctx.arc(CX, CY, OUTER - 1, a0, a1);
-    ctx.strokeStyle = i === state.aim ? hexAlpha(accent, alpha) : "rgba(255,255,255," + (alpha * 0.45) + ")";
-    ctx.lineWidth = i === state.aim ? 2 : 1;
+    const a0 = -Math.PI / 2 + i * span - span / 2 + GAP / 2;
+    const a1 = -Math.PI / 2 + i * span + span / 2 - GAP / 2;
+    const aimed = i === state.aim;
+    sector(a0, a1, OUTER - 1, INNER + 1);
+    if (aimed) {
+      ctx.fillStyle = hexAlpha(accent, alpha);
+      ctx.fill();
+    }
+    ctx.strokeStyle = aimed ? hexAlpha(accent, Math.min(1, alpha + 0.15)) : edge;
+    ctx.lineWidth = aimed ? 1.4 : 0.7;
     ctx.stroke();
+
     const mid = -Math.PI / 2 + i * span;
-    const lx = CX + Math.cos(mid) * (INNER + OUTER) / 2;
-    const ly = CY + Math.sin(mid) * (INNER + OUTER) / 2;
-    ctx.fillStyle = "#fff";
-    ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+    const radius = (INNER + OUTER) / 2 + 2;
+    const lx = CX + Math.cos(mid) * radius;
+    const ly = CY + Math.sin(mid) * radius;
+    icon(section.id, lx, ly - 11, ink);
+    ctx.fillStyle = ink;
+    ctx.font = "600 11.5px -apple-system, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    wrap(section.label, lx, ly, 72);
+    wrap(section.label, lx, ly + 12, 76);
   });
-  if (state.aim >= 0 && state.sections[state.aim].id === "history" && state.history && state.history.length) {
-    const top = CY + OUTER + 16;
-    const h = 22 + 22 * state.history.length;
-    round(40, top, 340, h, 10);
-    ctx.fillStyle = "#171717";
-    ctx.fill();
-    ctx.strokeStyle = "#383838";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = "#989898";
-    ctx.font = "11px -apple-system, Segoe UI, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(state.history.length === 1 ? "Recent copy" : state.history.length + " recent copies", 52, top + 14);
-    state.history.forEach((line, i) => {
-      const y = top + 28 + i * 22;
-      if (i === state.row) {
-        ctx.fillStyle = accent;
-        ctx.fillRect(48, y - 10, 324, 20);
-      }
-      ctx.fillStyle = "#fff";
-      ctx.font = "12px -apple-system, Segoe UI, sans-serif";
-      ctx.fillText(line, 56, y);
-    });
+
+  pill(state.pill || "Paste", alpha, state.aim < 0, accent);
+
+  if (state.aim < 0) {
+    hint(alpha);
+  } else if (state.card) {
+    card(state.card, accent, alpha);
+  } else if (state.sections[state.aim] && state.sections[state.aim].id === "history" && state.history && state.history.length) {
+    historyMenu(state, accent, alpha);
   }
 }
 
+function sector(a0, a1, outer, inner) {
+  ctx.beginPath();
+  ctx.arc(CX, CY, outer, a0, a1);
+  ctx.arc(CX, CY, inner, a1, a0, true);
+  ctx.closePath();
+}
+
+function pill(text, alpha, armed, accent) {
+  ctx.font = "600 12px -apple-system, Segoe UI, sans-serif";
+  const width = Math.max(58, Math.min(86, ctx.measureText(text).width + 22));
+  const height = 28;
+  const x = CX - width / 2;
+  const y = CY - height / 2;
+  round(x, y, width, height, 14);
+  ctx.fillStyle = "rgba(31,31,31," + Math.max(alpha, 0.92) + ")";
+  ctx.fill();
+  ctx.strokeStyle = armed ? accent : "rgba(56,56,56," + Math.max(alpha, 0.9) + ")";
+  ctx.lineWidth = armed ? 2 : 1;
+  ctx.stroke();
+  ctx.fillStyle = "#eee";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, CX, CY + 0.5);
+}
+
+function hint(alpha) {
+  const text = "click Paste or a section, or let go of V · Esc cancels";
+  ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+  const width = ctx.measureText(text).width + 28;
+  const top = CY + OUTER + 18;
+  round(CX - width / 2, top, width, 28, 10);
+  ctx.fillStyle = "rgba(23,23,23," + Math.max(alpha, 0.92) + ")";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(41,41,41,0.95)";
+  ctx.stroke();
+  ctx.fillStyle = "#989898";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, CX, top + 14);
+}
+
+function card(info, accent, alpha) {
+  const top = CY + OUTER + 18;
+  const body = String(info.body || "").split("\n").slice(0, 8);
+  const height = 52 + body.length * 18;
+  round(40, top, 340, height, 18);
+  ctx.fillStyle = "rgba(23,23,23,0.98)";
+  ctx.fill();
+  ctx.strokeStyle = "#292929";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = "500 12.5px -apple-system, Segoe UI, sans-serif";
+  ctx.fillStyle = "#989898";
+  ctx.fillText(info.title || "", 58, top + 22);
+  ctx.font = "11.5px -apple-system, Segoe UI, sans-serif";
+  ctx.fillStyle = "#636363";
+  ctx.textAlign = "right";
+  ctx.fillText(info.meta || "", 362, top + 22);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#eee";
+  ctx.font = "14px -apple-system, Segoe UI, sans-serif";
+  body.forEach((line, i) => ctx.fillText(clip(line, 300), 58, top + 48 + i * 18));
+}
+
+function historyMenu(state, accent, alpha) {
+  const top = CY + OUTER + 16;
+  const height = 36 + 22 * state.history.length;
+  round(40, top, 340, height, 16);
+  ctx.fillStyle = "rgba(23,23,23,0.98)";
+  ctx.fill();
+  ctx.strokeStyle = "#292929";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#989898";
+  ctx.font = "600 12px -apple-system, Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(state.history.length === 1 ? "Recent copy" : state.history.length + " recent copies", 56, top + 16);
+  state.history.forEach((line, i) => {
+    const y = top + 36 + i * 22;
+    if (i === state.row) {
+      round(48, y - 11, 324, 22, 6);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+    ctx.fillStyle = "#fff";
+    ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText((i + 1) + "   " + clip(line, 280), 58, y);
+  });
+}
+
+function icon(id, x, y, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.35;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (id === "table") {
+    ctx.strokeRect(-8, -8, 16, 16);
+    ctx.beginPath();
+    ctx.moveTo(-8, -2.6); ctx.lineTo(8, -2.6);
+    ctx.moveTo(-8, 2.6); ctx.lineTo(8, 2.6);
+    ctx.moveTo(-2.6, -8); ctx.lineTo(-2.6, 8);
+    ctx.moveTo(2.6, -8); ctx.lineTo(2.6, 8);
+    ctx.stroke();
+  } else if (id === "plain") {
+    ctx.font = "700 15px -apple-system, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("A", -2, 0);
+    ctx.font = "700 9px -apple-system, Segoe UI, sans-serif";
+    ctx.fillText("A", 7, 3);
+  } else if (id === "list") {
+    [-6, 0, 6].forEach((row) => {
+      ctx.beginPath();
+      ctx.arc(-7, row, 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-3.5, row);
+      ctx.lineTo(8, row);
+      ctx.stroke();
+    });
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 1, 7.2, 0.5, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(5.2, -5.2);
+    ctx.lineTo(8.2, -1.2);
+    ctx.lineTo(3.4, -1.6);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function hexAlpha(hex, alpha) {
-  const n = hex.replace("#", "");
+  const n = String(hex).replace("#", "");
   const r = parseInt(n.slice(0, 2), 16);
   const g = parseInt(n.slice(2, 4), 16);
   const b = parseInt(n.slice(4, 6), 16);
   return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+}
+
+function clip(text, width) {
+  let line = String(text);
+  if (ctx.measureText(line).width <= width) return line;
+  while (line && ctx.measureText(line + "…").width > width) line = line.slice(0, -1);
+  return line + "…";
 }
 
 function wrap(text, x, y, width) {
@@ -94,7 +238,7 @@ function wrap(text, x, y, width) {
     else line = next;
   });
   if (line) lines.push(line);
-  lines.forEach((row, i) => ctx.fillText(row, x, y + (i - (lines.length - 1) / 2) * 14));
+  lines.forEach((row, i) => ctx.fillText(row, x, y + (i - (lines.length - 1) / 2) * 13));
 }
 
 function round(x, y, w, h, r) {
@@ -108,6 +252,16 @@ function round(x, y, w, h, r) {
 }
 
 window.ctrl.onWheel(paint);
+
+canvas.addEventListener("mousedown", (event) => {
+  const rect = canvas.getBoundingClientRect();
+  window.ctrl.pick({
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+    button: event.button,
+  });
+});
+canvas.addEventListener("mouseup", () => window.ctrl.pickRelease());
 </script>
 </body>
 </html>
