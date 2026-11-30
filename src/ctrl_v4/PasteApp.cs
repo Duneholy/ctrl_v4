@@ -79,7 +79,7 @@ internal sealed class PasteApp : IDisposable
         _hook.Enabled = s.On;
         _hook.HoldMs = s.HoldMs;
         _hook.TextSections = s.Plain || s.List || s.Recent || s.Table;
-        _tray.Text = s.On ? "ctrl_v4: hold Ctrl+V a moment longer" : "ctrl_v4 (off)";
+        _tray.Text = "ctrl_v4, Duneholy";
         var old = _tray.ContextMenuStrip;
         _tray.ContextMenuStrip = BuildMenu();
         old?.Dispose();
@@ -300,7 +300,8 @@ internal sealed class PasteApp : IDisposable
     {
         change(Settings.Current);
         Settings.Save(Settings.Current);
-        Apply();
+        // The menu is still handling this click. Rebuilding it now disposes the open menu and the new label never shows.
+        _app.Dispatcher.BeginInvoke(Apply);
     }
 
     void PickColor()
@@ -321,8 +322,8 @@ internal sealed class PasteApp : IDisposable
     {
         var s = Settings.Current;
         var menu = new Forms.ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, Font = new Drawing.Font("Segoe UI", 9.5f) };
-        menu.Items.Add(new Forms.ToolStripLabel(s.On ? "Hold Ctrl+V a moment longer" : "Off: Ctrl+V is left alone") { ForeColor = DarkRenderer.Muted });
-        menu.Items.Add(new Forms.ToolStripMenuItem("On", null, (_, _) => Change(x => x.On = !x.On)) { Checked = s.On, ForeColor = DarkRenderer.Text });
+        menu.Items.Add(new Forms.ToolStripLabel("ctrl_v4, Duneholy") { ForeColor = DarkRenderer.Muted });
+        menu.Items.Add(new Forms.ToolStripMenuItem(s.On ? "On" : "Off", null, (_, _) => Change(x => x.On = !x.On)) { ForeColor = DarkRenderer.Text });
 
         var hold = new Forms.ToolStripMenuItem("Hold for");
         foreach (int ms in new[] { 200, 300, 400, 500, 700 })
@@ -341,7 +342,11 @@ internal sealed class PasteApp : IDisposable
         menu.Items.Add("Section color\u2026", null, (_, _) => _app.Dispatcher.BeginInvoke(PickColor));
         menu.Items.Add("Section Transparency\u2026", null, (_, _) => _app.Dispatcher.BeginInvoke(PickTransparency));
 
-        menu.Items.Add(new Forms.ToolStripMenuItem("Start with Windows", null, (_, _) => { Startup.Set(!Startup.Enabled); Apply(); }) { Checked = Startup.Enabled, ForeColor = DarkRenderer.Text });
+        menu.Items.Add(new Forms.ToolStripMenuItem(Startup.Enabled ? "Start with Windows: yes" : "Start with Windows: no", null, (_, _) =>
+        {
+            Startup.Set(!Startup.Enabled);
+            _app.Dispatcher.BeginInvoke(Apply);
+        }) { ForeColor = DarkRenderer.Text });
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit ctrl_v4", null, (_, _) => Quit());
         return menu;
