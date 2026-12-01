@@ -60,7 +60,7 @@ The ready file is in [releases](https://github.com/Duneholy/ctrl_wheel/releases)
 
 On a Mac, paste is Command+V. Hold Command and V a little longer and the wheel opens. Click a section, or the center **Paste** button, to paste without letting go of the keys. The center pastes the copy in its original format. Esc closes the wheel and pastes nothing.
 
-1. Open the locally built **`CtrlWheel-1.2.1.dmg`**. One disk image covers Apple Silicon and Intel Macs.
+1. Download **`CtrlWheel-1.3.0.dmg`** from [GitHub Releases](https://github.com/Duneholy/ctrl_wheel/releases/latest). One disk image covers Apple Silicon and Intel Macs.
 2. Open the disk image and run **`Install CtrlWheel.command`**. If macOS asks the first time, choose Open.
 3. Turn **CtrlWheel** on under **Device management & data access** (Управление устройством и доступ к данным) and **Input Monitoring** (Мониторинг ввода). If a switch is already on from an older copy, remove that row and add `/Applications/CtrlWheel.app`.
 
@@ -72,8 +72,9 @@ The installer copies the app into Applications and signs that copy on this Mac. 
 
 You need an X11 session (or XWayland). Wayland without X11 does not hand over the global Ctrl+V key.
 
-1. Install Python 3 and the `xclip` package.
-2. Run `bash linux/run.sh`.
+1. Download and unpack **`CtrlWheel-1.3.0-linux.tar.gz`** from [GitHub Releases](https://github.com/Duneholy/ctrl_wheel/releases/latest).
+2. Install Python 3 with Tk and venv support, plus `xclip`. On Debian or Ubuntu, install `python3-tk`, `python3-venv`, and `xclip`.
+3. Run `bash linux/run.sh` from the extracted directory.
 
 The icon appears in the tray.
 

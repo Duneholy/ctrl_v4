@@ -1,7 +1,7 @@
 {
   "name": "ctrlwheel",
   "productName": "CtrlWheel",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Hold Command+V a moment longer to paste it differently.",
   "author": "Yury Mikhno",
   "main": "desktop/main.js",
@@ -23,11 +23,13 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "desktop/icon.png",
+      "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "extendInfo": {
         "LSUIElement": true
       },
+      "singleArchFiles": "**/node_modules/koffi/**",
       "artifactName": "${productName}-${version}.${ext}",
       "target": [
         { "target": "dmg", "arch": ["universal"] },

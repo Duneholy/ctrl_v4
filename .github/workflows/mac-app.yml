@@ -1,47 +1,66 @@
-name: Mac app
+name: Release builds
 
-on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to attach the disk images to
-        default: v1.2.1
-        required: false
+on: workflow_dispatch
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  dmg:
-    runs-on: macos-latest
-    timeout-minutes: 45
+  macos:
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - run: npm ci
-      - run: npm install --no-save electron electron-builder
-      - run: chmod +x "mac/Install CtrlWheel.command"
-
+      - run: npm install --no-save electron@40.10.2 electron-builder@26.0.12
       - run: sh mac/build-glass.sh
-
-      - name: Build CtrlWheel for macOS
-        run: npx electron-builder --mac dmg zip --universal --publish never
+      - name: Build universal disk image without a signing identity
+        run: npx --no-install electron-builder --mac dmg --universal --publish never
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-
-      - name: Attach Mac builds to this release
-        uses: softprops/action-gh-release@v2
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: |
+          hdiutil verify dist/CtrlWheel-*.dmg
+          lipo -verify_arch arm64 x86_64 dist/mac-universal/CtrlWheel.app/Contents/MacOS/CtrlWheel
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.event.release.tag_name || inputs.tag }}
-          files: |
-            dist/*.dmg
-            dist/*.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: macos
+          path: dist/CtrlWheel-*.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/CtrlWheel/CtrlWheel.csproj -c Release -o dist/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/windows/CtrlWheel.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m compileall -q linux shared
+          bash -n linux/run.sh
+          version=$(node -p "require('./package.json').version")
+          folder="CtrlWheel-$version-linux"
+          mkdir -p "dist/$folder/src/CtrlWheel"
+          cp -r linux shared "dist/$folder/"
+          find "dist/$folder" -type d -name __pycache__ -prune -exec rm -r {} +
+          cp src/CtrlWheel/CtrlWheel.png "dist/$folder/src/CtrlWheel/"
+          cp LICENSE "dist/$folder/"
+          tar -czf "dist/$folder.tar.gz" -C dist "$folder"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/CtrlWheel-*-linux.tar.gz
+          if-no-files-found: error
