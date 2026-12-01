@@ -29,6 +29,7 @@
       "extendInfo": {
         "LSUIElement": true
       },
+      "x64ArchFiles": "{Contents/Resources/WheelGlass.dylib,**/koffi/**}",
       "singleArchFiles": "**/node_modules/koffi/**",
       "artifactName": "${productName}-${version}.${ext}",
       "target": [
