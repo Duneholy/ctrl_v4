@@ -4,6 +4,10 @@ A paste wheel for Ctrl+V
 
 Hold V a little longer and translucent glass circles appear around the cursor: a table, plain text, a list, or one of the last copies.
 
+<p align="center">
+  <img src="docs/screenshots/ctrlwheel_gif.gif" alt="CtrlWheel example gif" width="520" />
+</p>
+
 Author: Yury Mikhno
 
 [![C#](https://img.shields.io/badge/C%23-239120?style=for-the-badge&logo=csharp&logoColor=white)](https://learn.microsoft.com/dotnet/csharp/)
