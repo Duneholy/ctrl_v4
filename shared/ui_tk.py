@@ -148,7 +148,7 @@ def color_dialog(master: tk.Misc, current: str) -> str | None:
 
 
 class Wheel:
-    """Flat disk. The disk fill is 90% transparent; the aimed section is a thin stroke of the chosen color."""
+    """Separate glass circles, spaced evenly around the pointer."""
 
     def __init__(self, root: tk.Tk) -> None:
         self.win = tk.Toplevel(root)
@@ -177,34 +177,28 @@ class Wheel:
 
     def draw(self, sections: list[tuple[str, str, str]], aim: int, accent: str) -> None:
         self.canvas.delete("all")
-        cx, cy, outer, inner = 210, 180, 128, 50
+        cx, cy, orbit, radius = 210, 180, 92, 46
         r, g, b = hex_rgb(accent)
         # Tk has no per-pixel alpha. The stipple follows the 10–100 opacity slider.
         stipple = _disk_stipple(getattr(self, "opacity", 10))
-        disk = {"outline": "", "fill": "#d8d8d8"}
-        if stipple:
-            disk["stipple"] = stipple
-        self.canvas.create_oval(cx - outer, cy - outer, cx + outer, cy + outer, **disk)
-        self.canvas.create_oval(cx - inner, cy - inner, cx + inner, cy + inner, outline="", fill="#010101")
         count = len(sections)
         if count == 0:
             return
         span = 360 / count
         for i, (_id, label, _text) in enumerate(sections):
-            start = 90 - (i * span + span / 2)
-            extent = -span
-            width = 2 if i == aim else 1
-            outline = f"#{r:02x}{g:02x}{b:02x}" if i == aim else "#ffffff"
-            self.canvas.create_arc(
-                cx - outer, cy - outer, cx + outer, cy + outer,
-                start=start, extent=extent, style="arc", outline=outline, width=width,
-            )
             mid = math.radians(-90 + i * span)
-            lx = cx + math.cos(mid) * (inner + outer) / 2
-            ly = cy + math.sin(mid) * (inner + outer) / 2
-            self.canvas.create_text(lx, ly, text=label, fill="white", font=("Segoe UI", 9), width=70)
+            lx = cx + math.cos(mid) * orbit
+            ly = cy + math.sin(mid) * orbit
+            body = {"outline": "#ffffff", "width": 3 if i == aim else 1, "fill": "#d5e4f2"}
+            if i == aim:
+                body["outline"] = f"#{r:02x}{g:02x}{b:02x}"
+            if stipple:
+                body["stipple"] = stipple
+            self.canvas.create_oval(lx - radius, ly - radius, lx + radius, ly + radius, **body)
+            self.canvas.create_oval(lx - radius * 0.55, ly - radius * 0.78, lx + radius * 0.55, ly - radius * 0.18, fill="#ffffff", outline="")
+            self.canvas.create_text(lx, ly + 8, text=label, fill="white", font=("Segoe UI", 9), width=int(radius * 1.6))
         if aim >= 0 and sections[aim][0] == "history" and self.history:
-            top = cy + outer + 16
+            top = cy + orbit + radius + 16
             self.canvas.create_rectangle(40, top, 380, top + 22 + 22 * len(self.history), fill="#171717", outline="#383838")
             self.canvas.create_text(50, top + 12, text="Recent copies", fill="#989898", anchor="w", font=("Segoe UI", 8))
             for i, text in enumerate(self.history):
@@ -233,7 +227,7 @@ class Wheel:
         left = self.win.winfo_rootx()
         top = self.win.winfo_rooty()
         x = pointer[0] - left
-        y = pointer[1] - (top + 180 + 128 + 16 + 28)
+        y = pointer[1] - (top + 180 + 138 + 16 + 28)
         if 48 <= x <= 372 and 0 <= y <= 22 * len(self.history):
             return min(len(self.history) - 1, int(y // 22))
         return None

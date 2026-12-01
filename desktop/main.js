@@ -46,7 +46,7 @@ let mouseTap = null;
 let mouseCallback = null;
 let swallowMouseUp = false;
 
-const DISK = { cx: 210, cy: 180, outer: 128, inner: 50 };
+const DISK = { cx: 210, cy: 180, outer: 138, inner: 42 };
 const LEFT_DOWN = 1;
 const LEFT_UP = 2;
 const RIGHT_DOWN = 3;

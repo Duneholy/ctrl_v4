@@ -45,8 +45,8 @@ from logic import History, hex_rgb, load_settings, save_settings, section_at, se
 
 V_CODE = 9
 MARK = 0xC711
-OUTER = 128
-INNER = 50
+ORBIT = 92
+ORB = 46
 
 
 def clip_get() -> str:
@@ -85,31 +85,28 @@ class WheelView(NSView):
 
     def drawRect_(self, _rect):
         NSColor.clearColor().set()
-        path = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(210 - OUTER, 560 - 180 - OUTER, OUTER * 2, OUTER * 2))
-        hole = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(210 - INNER, 560 - 180 - INNER, INNER * 2, INNER * 2))
-        path.appendBezierPath_(hole)
-        path.setWindingRule_(1)
-        # 90% transparent, flat. No wide light rim.
         opacity = max(10, min(100, int(self.app.settings.get("opacity", 10)))) / 100
-        NSColor.colorWithCalibratedWhite_alpha_(0.96, opacity).set()
-        path.fill()
         r, g, b = hex_rgb(self.app.settings["accent"])
-        accent = NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, opacity)
-        quiet = NSColor.colorWithCalibratedWhite_alpha_(1, opacity * 0.45)
+        accent = NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1)
+        glass = NSColor.colorWithCalibratedRed_green_blue_alpha_(0.72, 0.82, 0.92, opacity)
+        shine = NSColor.colorWithCalibratedWhite_alpha_(0.85)
         count = len(self.sections)
         if count == 0:
             return
         span = 360 / count
         for i, (_id, label, _text) in enumerate(self.sections):
-            (accent if i == self.aim else quiet).set()
-            arc = NSBezierPath.bezierPath()
-            arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise_(
-                (210, 560 - 180), OUTER, 90 - (i * span + span / 2), 90 - ((i + 1) * span - span / 2), True)
-            arc.setLineWidth_(2 if i == self.aim else 1)
-            arc.stroke()
-            mid = (90 - i * span) * math.pi / 180
-            x = 210 + math.cos(mid) * (INNER + OUTER) / 2
-            y = 560 - 180 + math.sin(mid) * (INNER + OUTER) / 2
+            mid = (-90 + i * span) * math.pi / 180
+            x = 210 + math.cos(mid) * ORBIT
+            y = 560 - 180 - math.sin(mid) * ORBIT
+            body = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - ORB, y - ORB, ORB * 2, ORB * 2))
+            glass.set()
+            body.fill()
+            (accent if i == self.aim else NSColor.whiteColor()).set()
+            body.setLineWidth_(2.5 if i == self.aim else 1.2)
+            body.stroke()
+            cap = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - ORB * 0.55, y + ORB * 0.15, ORB * 1.1, ORB * 0.55))
+            shine.set()
+            cap.fill()
             attrs = {AppKit.NSForegroundColorAttributeName: NSColor.whiteColor(), AppKit.NSFontAttributeName: NSFont.systemFontOfSize_(11)}
             NSString.stringWithString_(label).drawAtPoint_withAttributes_((x - 28, y - 6), attrs)
 

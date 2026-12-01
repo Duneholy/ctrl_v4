@@ -22,9 +22,9 @@ internal sealed class WheelItem
 internal readonly record struct CardInfo(string Title, string Meta, string Body, bool Mono = false);
 
 /// <summary>
-/// The paste wheel: blooms around the mouse while V is held, the section in the mouse's direction lights up
-/// (with a preview of what would be pasted on a card underneath), and it folds away when V is let go.
-/// Sections bloom, pop out on hover and ripple when picked, in a dark palette with the chosen accent.
+/// Separate glass circles, one per way to paste, spaced evenly around the mouse (three in a triangle,
+/// four in a square). The circle in the mouse's direction lights up, a card underneath previews the paste,
+/// and the circles fold away when V is let go.
 ///
 /// The window never activates and is click-through (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT): the app you
 /// were in keeps the focus the whole time, so the paste lands there.
@@ -32,7 +32,7 @@ internal readonly record struct CardInfo(string Title, string Meta, string Body,
 internal sealed class WheelWindow : Window
 {
     // Geometry (DIPs). The wheel centre sits on the mouse; the card (and the recent-copies dropdown) hangs underneath it.
-    const double W = 720, H = 720, OuterR = 128, InnerR = 50, Gap = 4, Corner = 7, PopOut = 5;
+    const double W = 720, H = 720, OrbR = 56, Orbit = 116, OuterR = Orbit + OrbR, InnerR = 48, PopOut = 8;
     static readonly Point C = new(W / 2, 236);
     const double CardTop = 236 + OuterR + 18;
     const double MenuW = 400, MenuRowH = 22, MenuHeadH = 20, MenuPreviewH = 36;
@@ -69,8 +69,6 @@ internal sealed class WheelWindow : Window
     readonly Canvas _wheel = new();
     readonly Canvas _backdrop = new();
     readonly ScaleTransform _backdropScale = new(1, 1, C.X, C.Y);
-    Ellipse? _glow;
-    readonly ScaleTransform _glowScale = new(1, 1, OuterR + 1, OuterR + 1);
     readonly Border _pill;
     readonly TextBlock _pillText;
     readonly Border _card;
@@ -586,42 +584,30 @@ internal sealed class WheelWindow : Window
         _hover = -1;
 
         byte alpha = Settings.Current.DiskAlpha;
-        var ring = new GeometryGroup { FillRule = FillRule.EvenOdd };
-        ring.Children.Add(new EllipseGeometry(C, OuterR, OuterR));
-        ring.Children.Add(new EllipseGeometry(C, InnerR, InnerR));
-        _backdrop.Children.Add(new Path { Data = ring, Fill = Solid(Color.FromArgb(alpha, 0x22, 0x22, 0x22)) });
-
-        _glow = new Ellipse
-        {
-            Width = (OuterR + 1) * 2, Height = (OuterR + 1) * 2, Stroke = new SolidColorBrush(Accent), StrokeThickness = 1,
-            Opacity = 0, RenderTransform = _glowScale,
-        };
-        Canvas.SetLeft(_glow, C.X - OuterR - 1);
-        Canvas.SetTop(_glow, C.Y - OuterR - 1);
-        _backdrop.Children.Add(_glow);
-
         int n = items.Count;
         double span = n == 0 ? 360 : 360.0 / n;
-        var sectionFill = Solid(Color.FromArgb(0, 0, 0, 0));
-        var sectionEdge = Solid(Color.FromArgb(alpha, 255, 255, 255));
-        var accentFill = AccentFill(alpha);
-        var accentEdge = Solid(Color.FromArgb(alpha, Accent.R, Accent.G, Accent.B));
+        var accentWash = new SolidColorBrush(Color.FromArgb((byte)Math.Min(150, alpha / 2 + 36), Accent.R, Accent.G, Accent.B));
+        var accentEdge = new SolidColorBrush(Accent);
         for (int i = 0; i < n; i++)
         {
             var item = items[i];
-            double a0 = -90 - span / 2 + i * span, a1 = a0 + span, mid = a0 + span / 2;
-            var geometry = n == 1 ? FullRing() : SectionGeometry(a0, a1);
+            double mid = -90 + i * span;
+            var at = Polar(Orbit, mid);
             var shift = new TranslateTransform();
             var grow = new ScaleTransform(1, 1, C.X, C.Y);
             var spin = new RotateTransform(0, C.X, C.Y);
             var group = new Canvas { RenderTransform = new TransformGroup { Children = { grow, spin, shift } } };
-            group.Children.Add(new Path { Data = geometry, Fill = sectionFill, Stroke = sectionEdge, StrokeThickness = 0.6 });
-            var highlight = new Path { Data = geometry, Fill = accentFill, Stroke = accentEdge, StrokeThickness = 1.25, Opacity = 0 };
+            group.Children.Add(GlassOrb(at, alpha));
+            group.Children.Add(GlassShine(at));
+            var highlight = new Path
+            {
+                Data = new EllipseGeometry(at, OrbR - 1.2, OrbR - 1.2),
+                Fill = accentWash, Stroke = accentEdge, StrokeThickness = 1.75, Opacity = 0,
+            };
             group.Children.Add(highlight);
 
             var ink = new SolidColorBrush(Ink);
-            var lp = Polar((InnerR + OuterR) / 2 + 2, n == 1 ? -90 : mid);
-            var label = Label(item, ink, lp, n);
+            var label = Label(item, ink, at);
             var lift = new TranslateTransform();
             label.RenderTransform = lift;
             group.Children.Add(label);
@@ -629,8 +615,6 @@ internal sealed class WheelWindow : Window
             _wheel.Children.Add(group);
             _sections.Add(new Section { Item = item, Mid = mid, Group = group, Highlight = highlight, Shift = shift, Grow = grow, Spin = spin, Label = label, Lift = lift, Ink = ink });
         }
-        if (n == 0)
-            _wheel.Children.Add(new Path { Data = FullRing(), Fill = sectionFill, Stroke = sectionEdge, StrokeThickness = 0.75, Opacity = 0.5 });
 
         _pillText.Text = "";
         UpdatePill();
@@ -639,10 +623,14 @@ internal sealed class WheelWindow : Window
         _hintText.Text = "aim · let go of V to paste · Esc or the middle pastes nothing";
     }
 
-    FrameworkElement Label(WheelItem item, Brush ink, Point at, int count)
+    FrameworkElement Label(WheelItem item, Brush ink, Point at)
     {
-        double width = Math.Clamp(2 * Math.PI * ((InnerR + OuterR) / 2) / Math.Max(1, count) - 8, 54, 84);
-        var panel = new StackPanel { Width = width };
+        double width = OrbR * 1.55;
+        var panel = new StackPanel
+        {
+            Width = width,
+            Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = 0, Opacity = 0.55, Color = Colors.Black },
+        };
         panel.Children.Add(new TextBlock
         {
             Text = item.Glyph, FontFamily = IconFont, FontSize = 20, Foreground = ink,
@@ -702,17 +690,6 @@ internal sealed class WheelWindow : Window
             p.Lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Ms(220)) { BeginTime = labelBegin, EasingFunction = settle });
         }
 
-        if (_glow != null && !switching)
-        {
-            var pulse = new DoubleAnimationUsingKeyFrames { BeginTime = At(140) };
-            pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0, Kt(0)));
-            pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.8, Kt(150), settle));
-            pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0, Kt(520), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-            _glow.BeginAnimation(OpacityProperty, pulse);
-            Animate(_glowScale, ScaleTransform.ScaleXProperty, 0.96, 1.07, Ms(660), settle);
-            Animate(_glowScale, ScaleTransform.ScaleYProperty, 0.96, 1.07, Ms(660), settle);
-        }
-
         var centreDelay = At(switching ? 0 : 90);
         var pillScale = new ScaleTransform(0.6, 0.6);
         _pill.RenderTransform = pillScale;
@@ -766,15 +743,6 @@ internal sealed class WheelWindow : Window
             p.Group.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Ms(travel - 60)) { BeginTime = At(begin + 60), EasingFunction = accelerate });
         }
 
-        if (_glow != null)
-        {
-            var flash = new DoubleAnimationUsingKeyFrames();
-            flash.KeyFrames.Add(new EasingDoubleKeyFrame(0.6, Kt(70), settle));
-            flash.KeyFrames.Add(new EasingDoubleKeyFrame(0, Kt(250), accelerate));
-            _glow.BeginAnimation(OpacityProperty, flash);
-            Animate(_glowScale, ScaleTransform.ScaleXProperty, 1.02, 0.8, Ms(250), accelerate);
-            Animate(_glowScale, ScaleTransform.ScaleYProperty, 1.02, 0.8, Ms(250), accelerate);
-        }
         var pillScale = _pill.RenderTransform as ScaleTransform ?? new ScaleTransform(1, 1);
         _pill.RenderTransform = pillScale;
         pillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.6, Ms(140)) { BeginTime = At(40), EasingFunction = accelerate });
@@ -810,7 +778,7 @@ internal sealed class WheelWindow : Window
         p.Group.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Ms(160)) { BeginTime = At(170), EasingFunction = accelerate });
 
         // A ripple spreading from the chosen section.
-        var at = Polar((InnerR + OuterR) / 2, n == 1 ? -90 : p.Mid);
+        var at = Polar(Orbit, p.Mid);
         var rippleScale = new ScaleTransform(0.4, 0.4, 30, 30);
         var ripple = new Ellipse { Width = 60, Height = 60, Stroke = new SolidColorBrush(Accent), StrokeThickness = 1.25, RenderTransform = rippleScale };
         Canvas.SetLeft(ripple, at.X - 30);
@@ -823,7 +791,6 @@ internal sealed class WheelWindow : Window
         _backdropScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.3, Ms(170)) { BeginTime = At(90), EasingFunction = accelerate });
         _backdropScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.3, Ms(170)) { BeginTime = At(90), EasingFunction = accelerate });
         _backdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Ms(150)) { BeginTime = At(110), EasingFunction = accelerate });
-        _glow?.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Ms(80)));
         _pill.BeginAnimation(OpacityProperty, new DoubleAnimation(0, Ms(90)));
         After(380, done);
     }
@@ -878,52 +845,43 @@ internal sealed class WheelWindow : Window
         return new Point(C.X + r * Math.Cos(a), C.Y + r * Math.Sin(a));
     }
 
-    static double AngleOf(Point p) => Math.Atan2(p.Y - C.Y, p.X - C.X) * 180 / Math.PI;
-
-    /// <summary>A ring segment with a constant-width gap to its neighbours and softly rounded corners .</summary>
-    static Geometry SectionGeometry(double a0, double a1)
+    static Ellipse GlassOrb(Point at, byte alpha)
     {
-        const double h = Gap / 2;
-        static Point Edge(double a, double r, int side)
+        byte hi = (byte)Math.Min(255, alpha + 48);
+        byte lo = (byte)(alpha * 0.58);
+        var fill = new RadialGradientBrush
         {
-            double rad = a * Math.PI / 180;
-            double t = Math.Sqrt(r * r - h * h);
-            double nx = -Math.Sin(rad) * side, ny = Math.Cos(rad) * side;
-            return new Point(C.X + t * Math.Cos(rad) + h * nx, C.Y + t * Math.Sin(rad) + h * ny);
-        }
-        Point o0 = Edge(a0, OuterR, 1), o1 = Edge(a1, OuterR, -1);
-        Point i0 = Edge(a0, InnerR, 1), i1 = Edge(a1, InnerR, -1);
-        double dO = Corner / OuterR * 180 / Math.PI, dI = Corner / InnerR * 180 / Math.PI;
-        bool large = a1 - a0 > 180;
-        var fig = new PathFigure { StartPoint = Edge(a0, InnerR + Corner, 1), IsClosed = true };
-        fig.Segments.Add(new LineSegment(Edge(a0, OuterR - Corner, 1), true));
-        fig.Segments.Add(new QuadraticBezierSegment(o0, Polar(OuterR, AngleOf(o0) + dO), true));
-        fig.Segments.Add(new ArcSegment(Polar(OuterR, AngleOf(o1) - dO), new Size(OuterR, OuterR), 0, large, SweepDirection.Clockwise, true));
-        fig.Segments.Add(new QuadraticBezierSegment(o1, Edge(a1, OuterR - Corner, -1), true));
-        fig.Segments.Add(new LineSegment(Edge(a1, InnerR + Corner, -1), true));
-        fig.Segments.Add(new QuadraticBezierSegment(i1, Polar(InnerR, AngleOf(i1) - dI), true));
-        fig.Segments.Add(new ArcSegment(Polar(InnerR, AngleOf(i0) + dI), new Size(InnerR, InnerR), 0, large, SweepDirection.Counterclockwise, true));
-        fig.Segments.Add(new QuadraticBezierSegment(i0, Edge(a0, InnerR + Corner, 1), true));
-        var g = new PathGeometry(new[] { fig });
-        g.Freeze();
-        return g;
+            GradientOrigin = new Point(0.32, 0.24),
+            Center = new Point(0.5, 0.58),
+            RadiusX = 0.8,
+            RadiusY = 0.8,
+        };
+        fill.GradientStops.Add(new GradientStop(Color.FromArgb(hi, 255, 255, 255), 0));
+        fill.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 176, 198, 222), 0.46));
+        fill.GradientStops.Add(new GradientStop(Color.FromArgb(lo, 64, 86, 114), 1));
+        var rim = new LinearGradientBrush { StartPoint = new Point(0.15, 0), EndPoint = new Point(0.85, 1) };
+        rim.GradientStops.Add(new GradientStop(Color.FromArgb(230, 255, 255, 255), 0));
+        rim.GradientStops.Add(new GradientStop(Color.FromArgb(30, 255, 255, 255), 0.42));
+        rim.GradientStops.Add(new GradientStop(Color.FromArgb(160, 210, 228, 245), 1));
+        var orb = new Ellipse
+        {
+            Width = OrbR * 2, Height = OrbR * 2, Fill = fill, Stroke = rim, StrokeThickness = 1.35,
+            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 1, Opacity = 0.32, Color = Color.FromRgb(20, 32, 48) },
+        };
+        Canvas.SetLeft(orb, at.X - OrbR);
+        Canvas.SetTop(orb, at.Y - OrbR);
+        return orb;
     }
 
-    static Geometry FullRing()
+    static Ellipse GlassShine(Point at)
     {
-        var g = new GeometryGroup { FillRule = FillRule.EvenOdd };
-        g.Children.Add(new EllipseGeometry(C, OuterR, OuterR));
-        g.Children.Add(new EllipseGeometry(C, InnerR, InnerR));
-        g.Freeze();
-        return g;
-    }
-
-    static Brush AccentFill(byte alpha)
-    {
-        var c = Accent;
-        var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
-        b.Freeze();
-        return b;
+        var shine = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
+        shine.GradientStops.Add(new GradientStop(Color.FromArgb(170, 255, 255, 255), 0));
+        shine.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+        var cap = new Ellipse { Width = OrbR * 1.2, Height = OrbR * 0.58, Fill = shine, IsHitTestVisible = false };
+        Canvas.SetLeft(cap, at.X - OrbR * 0.6);
+        Canvas.SetTop(cap, at.Y - OrbR * 0.86);
+        return cap;
     }
 
     static SolidColorBrush Solid(Color c)

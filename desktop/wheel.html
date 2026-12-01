@@ -12,8 +12,7 @@
 <script>
 const canvas = document.getElementById("disk");
 const ctx = canvas.getContext("2d");
-const CX = 210, CY = 180, OUTER = 128, INNER = 50;
-const GAP = 4 * Math.PI / 180;
+const CX = 210, CY = 180, ORBIT = 92, ORB = 46;
 
 function paint(state) {
   const ratio = window.devicePixelRatio || 1;
@@ -27,40 +26,20 @@ function paint(state) {
 
   const alpha = Math.max(10, Math.min(100, state.opacity || 10)) / 100;
   const accent = state.accent || "#314B8E";
-  const ink = "rgba(238,238,238," + alpha + ")";
-  const edge = "rgba(255,255,255," + (alpha * 0.85) + ")";
-
-  ctx.beginPath();
-  ctx.arc(CX, CY, OUTER, 0, Math.PI * 2);
-  ctx.arc(CX, CY, INNER, 0, Math.PI * 2, true);
-  ctx.fillStyle = "rgba(34,34,34," + alpha + ")";
-  ctx.fill("evenodd");
-
   const count = state.sections.length;
   const span = count ? (Math.PI * 2) / count : 0;
   state.sections.forEach((section, i) => {
-    const a0 = -Math.PI / 2 + i * span - span / 2 + GAP / 2;
-    const a1 = -Math.PI / 2 + i * span + span / 2 - GAP / 2;
-    const aimed = i === state.aim;
-    sector(a0, a1, OUTER - 1, INNER + 1);
-    if (aimed) {
-      ctx.fillStyle = hexAlpha(accent, alpha);
-      ctx.fill();
-    }
-    ctx.strokeStyle = aimed ? hexAlpha(accent, Math.min(1, alpha + 0.15)) : edge;
-    ctx.lineWidth = aimed ? 1.4 : 0.7;
-    ctx.stroke();
-
     const mid = -Math.PI / 2 + i * span;
-    const radius = (INNER + OUTER) / 2 + 2;
-    const lx = CX + Math.cos(mid) * radius;
-    const ly = CY + Math.sin(mid) * radius;
-    icon(section.id, lx, ly - 11, ink);
-    ctx.fillStyle = ink;
+    const lx = CX + Math.cos(mid) * ORBIT;
+    const ly = CY + Math.sin(mid) * ORBIT;
+    const aimed = i === state.aim;
+    glass(lx, ly, ORB, alpha, aimed, accent);
+    icon(section.id, lx, ly - 10, "#eeeeee");
+    ctx.fillStyle = "#eeeeee";
     ctx.font = "600 11.5px -apple-system, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    wrap(section.label, lx, ly + 12, 76);
+    wrap(section.label, lx, ly + 12, ORB * 1.5);
   });
 
   pill(state.pill || "Paste", alpha, state.aim < 0, accent);
@@ -74,11 +53,39 @@ function paint(state) {
   }
 }
 
-function sector(a0, a1, outer, inner) {
+function glass(x, y, r, alpha, aimed, accent) {
+  ctx.save();
+  ctx.shadowColor = "rgba(16,28,44,0.35)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 1;
+  const body = ctx.createRadialGradient(x - r * 0.32, y - r * 0.4, r * 0.08, x, y + r * 0.1, r);
+  body.addColorStop(0, "rgba(255,255,255," + Math.min(0.95, alpha + 0.2) + ")");
+  body.addColorStop(0.48, "rgba(176,198,222," + alpha + ")");
+  body.addColorStop(1, "rgba(64,86,114," + (alpha * 0.62) + ")");
   ctx.beginPath();
-  ctx.arc(CX, CY, outer, a0, a1);
-  ctx.arc(CX, CY, inner, a1, a0, true);
-  ctx.closePath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  const shine = ctx.createLinearGradient(x, y - r, x, y - r * 0.15);
+  shine.addColorStop(0, "rgba(255,255,255,0.7)");
+  shine.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.beginPath();
+  ctx.ellipse(x, y - r * 0.46, r * 0.58, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = shine;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, r - 0.8, 0, Math.PI * 2);
+  ctx.strokeStyle = aimed ? accent : "rgba(255,255,255,0.78)";
+  ctx.lineWidth = aimed ? 2 : 1.2;
+  ctx.stroke();
+  if (aimed) {
+    ctx.beginPath();
+    ctx.arc(x, y, r - 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = hexAlpha(accent, 0.34);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function pill(text, alpha, armed, accent) {
@@ -103,7 +110,7 @@ function hint(alpha) {
   const text = "click Paste or a section, or let go of V · Esc cancels";
   ctx.font = "12px -apple-system, Segoe UI, sans-serif";
   const width = ctx.measureText(text).width + 28;
-  const top = CY + OUTER + 18;
+  const top = CY + ORBIT + ORB + 16;
   round(CX - width / 2, top, width, 28, 10);
   ctx.fillStyle = "rgba(23,23,23," + Math.max(alpha, 0.92) + ")";
   ctx.fill();
@@ -116,7 +123,7 @@ function hint(alpha) {
 }
 
 function card(info, accent, alpha) {
-  const top = CY + OUTER + 18;
+  const top = CY + ORBIT + ORB + 16;
   const body = String(info.body || "").split("\n").slice(0, 8);
   const height = 52 + body.length * 18;
   round(40, top, 340, height, 18);
@@ -141,7 +148,7 @@ function card(info, accent, alpha) {
 }
 
 function historyMenu(state, accent, alpha) {
-  const top = CY + OUTER + 16;
+  const top = CY + ORBIT + ORB + 16;
   const height = 36 + 22 * state.history.length;
   round(40, top, 340, height, 16);
   ctx.fillStyle = "rgba(23,23,23,0.98)";
