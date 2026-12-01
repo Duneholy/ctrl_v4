@@ -32,16 +32,16 @@ A handy tool for Markdown files and code. A short Ctrl+V still pastes the text a
 A quick Ctrl+V, a password field, and shortcuts that also use Shift, Alt, or Win leave the wheel alone.
 
 <p align="center">
-  <img src="docs/screenshots/wheel.png" alt="CtrlWheel on macOS with As a list selected and its paste preview open" width="329" />
+  <img src="docs/screenshots/macos-wheel.png" alt="CtrlWheel on macOS with As a list selected and its paste preview open" width="329" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/recent.png" alt="CtrlWheel on macOS with recent copies open, newest first" width="471" />
+  <img src="docs/screenshots/macos-recent.png" alt="CtrlWheel on macOS with recent copies open, newest first" width="471" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/color.png" alt="Section color: a round palette and a Select button" width="360" />
-  <img src="docs/screenshots/transparency.png" alt="Section Transparency on macOS, with a slider from 1% clear glass to 100% opaque frost" width="360" />
+  <img src="docs/screenshots/macos-color.png" alt="Section color: a round palette and a Select button" width="360" />
+  <img src="docs/screenshots/macos-transparency.png" alt="Section Transparency on macOS, with a slider from 1% clear glass to 100% opaque frost" width="360" />
 </p>
 
 ---
