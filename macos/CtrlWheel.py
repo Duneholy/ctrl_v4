@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ctrl_v4 for macOS. Hold Command+V to open the wheel. A quick Command+V pastes as usual."""
+"""CtrlWheel for macOS. Hold Command+V to open the wheel. A quick Command+V pastes as usual."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ class WheelView(NSView):
 
     def drawRect_(self, _rect):
         NSColor.clearColor().set()
-        opacity = max(10, min(100, int(self.app.settings.get("opacity", 10)))) / 100
+        opacity = max(1, min(100, int(self.app.settings.get("opacity", 1)))) / 100
         r, g, b = hex_rgb(self.app.settings["accent"])
         accent = NSColor.colorWithCalibratedRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1)
         glass = NSColor.colorWithCalibratedRed_green_blue_alpha_(0.72, 0.82, 0.92, opacity)
@@ -143,18 +143,18 @@ class App(NSObject):
 
         bar = NSStatusBar.systemStatusBar()
         item = bar.statusItemWithLength_(NSVariableStatusItemLength)
-        item.button().setTitle_("ctrl_v4")
+        item.button().setTitle_("CtrlWheel")
         menu = NSMenu.alloc().init()
         self._add(menu, "Section color…", "openColor:")
         self._add(menu, "Section Transparency…", "openTransparency:")
-        self._add(menu, "Quit ctrl_v4", "quit:")
+        self._add(menu, "Quit CtrlWheel", "quit:")
         item.setMenu_(menu)
         self.status = item
 
         mask = Quartz.CGEventMaskBit(Quartz.kCGEventKeyDown) | Quartz.CGEventMaskBit(Quartz.kCGEventKeyUp)
         self.tap = Quartz.CGEventTapCreate(Quartz.kCGSessionEventTap, Quartz.kCGHeadInsertEventTap, 0, mask, self._tap, None)
         if self.tap is None:
-            AppKit.NSAlert.alloc().init().setMessageText_("ctrl_v4 needs permission to watch Command+V")
+            AppKit.NSAlert.alloc().init().setMessageText_("CtrlWheel needs permission to watch Command+V")
             return
         source = Quartz.CFMachPortCreateRunLoopSource(None, self.tap, 0)
         Quartz.CFRunLoopAddSource(Quartz.CFRunLoopGetCurrent(), source, Quartz.kCFRunLoopCommonModes)
@@ -208,7 +208,7 @@ class App(NSObject):
             readout.setSelectable_(False)
             readout.setFont_(NSFont.systemFontOfSize_(20))
             slider = NSSlider.alloc().initWithFrame_(NSMakeRect(20, 58, 300, 24))
-            slider.setMinValue_(10)
+            slider.setMinValue_(1)
             slider.setMaxValue_(100)
             slider.setContinuous_(True)
             slider.setTarget_(self)
@@ -223,18 +223,18 @@ class App(NSObject):
             self._trans = win
             self._transReadout = readout
             self._transSlider = slider
-        self._transSlider.setDoubleValue_(self.settings.get("opacity", 10))
+        self._transSlider.setDoubleValue_(self.settings.get("opacity", 1))
         self.transparencyMoved_(self._transSlider)
         self._trans.center()
         self._trans.makeKeyAndOrderFront_(None)
         NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
 
     def transparencyMoved_(self, sender):
-        percent = max(10, min(100, int(round(sender.doubleValue()))))
+        percent = max(1, min(100, int(round(sender.doubleValue()))))
         self._transReadout.setStringValue_(f"{percent}%")
 
     def selectTransparency_(self, _sender):
-        percent = max(10, min(100, int(round(self._transSlider.doubleValue()))))
+        percent = max(1, min(100, int(round(self._transSlider.doubleValue()))))
         self.settings["opacity"] = percent
         save_settings(self.settings)
         self._trans.orderOut_(None)

@@ -1,6 +1,6 @@
 {
-  "name": "ctrl_v4",
-  "productName": "ctrl_v4",
+  "name": "ctrlwheel",
+  "productName": "CtrlWheel",
   "version": "1.2.1",
   "description": "Hold Command+V a moment longer to paste it differently.",
   "author": "Yury Mikhno",
@@ -10,8 +10,9 @@
   },
   "build": {
     "appId": "com.duneholy.ctrlv4",
-    "productName": "ctrl_v4",
+    "productName": "CtrlWheel",
     "asar": true,
+    "extraResources": [{ "from": "dist/native/WheelGlass.dylib", "to": "WheelGlass.dylib" }],
     "asarUnpack": ["**/*.node"],
     "npmRebuild": false,
     "files": [
@@ -34,11 +35,11 @@
       ]
     },
     "dmg": {
-      "title": "Установите ctrl_v4",
+      "title": "Установите CtrlWheel",
       "contents": [
         { "x": 160, "y": 170, "type": "file" },
         { "x": 430, "y": 170, "type": "link", "path": "/Applications" },
-        { "x": 300, "y": 300, "type": "file", "path": "mac/Install ctrl_v4.command" }
+        { "x": 300, "y": 300, "type": "file", "path": "mac/Install CtrlWheel.command" }
       ]
     }
   }

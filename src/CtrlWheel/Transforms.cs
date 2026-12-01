@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>What gets pasted: always plain text, plus HTML and/or RTF where a real list or table helps.</summary>
 internal sealed record ClipOut(string Text, string? Html = null, string? Rtf = null);

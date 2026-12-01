@@ -19,7 +19,7 @@ const USER_DATA = 42;
 const KEYCODE = 9;
 
 const defaults = {
-  on: true, holdMs: 300, plain: true, list: true, recent: true, table: true, accent: "314B8E", opacity: 10,
+  on: true, holdMs: 300, plain: true, list: true, recent: true, table: true, accent: "314B8E", opacity: 1,
   permissionHintDismissed: false,
 };
 
@@ -70,7 +70,7 @@ function loadSettings() {
   data.holdMs = Math.min(1500, Math.max(150, Number(data.holdMs) || 300));
   const accent = String(data.accent || "314B8E").replace(/^#/, "");
   data.accent = /^[0-9A-Fa-f]{6}$/.test(accent) ? accent.toUpperCase() : "314B8E";
-  data.opacity = Math.min(100, Math.max(10, Number(data.opacity) || 10));
+  data.opacity = Math.min(100, Math.max(1, Number(data.opacity) || 1));
   return data;
 }
 
@@ -81,7 +81,7 @@ function saveSettings() {
 
 function logLine(line) {
   try {
-    const file = path.join(app.getPath("userData"), "ctrl_v4.log");
+    const file = path.join(app.getPath("userData"), "CtrlWheel.log");
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, new Date().toISOString() + "  " + line + "\n");
   } catch { /* the log is optional */ }
@@ -360,6 +360,19 @@ function cardFor(section) {
   return null;
 }
 
+let panelsAbove = false;
+let panelGap = 154;
+let updateGlass;
+let isManualLoginItem;
+let nativeGlass = false;
+try {
+  const library = app.isPackaged ? path.join(process.resourcesPath, "WheelGlass.dylib")
+    : path.join(__dirname, "../dist/native/WheelGlass.dylib");
+  const native = koffi.load(library);
+  updateGlass = native.func("int updateWheelGlass(void *view, int count, double frost, double centerY)");
+  isManualLoginItem = native.func("int isManualLoginItem(void)");
+} catch { /* The canvas also supports systems without AppKit glass. */ }
+
 function pushWheel() {
   if (!wheel || wheel.isDestroyed()) return;
   const aimed = aim >= 0 ? sections[aim] : null;
@@ -368,6 +381,7 @@ function pushWheel() {
   if (aimed && aimed.id === "history" && history.items.length) pill = (row + 1) + " / " + history.items.length;
   else if (aimed) pill = aimed.label;
   wheel.webContents.send("wheel", {
+    nativeGlass, centerY: DISK.cy, panelsAbove, panelGap,
     sections: sections.map((item) => ({ id: item.id, label: item.label })),
     aim,
     accent: "#" + settings.accent,
@@ -405,9 +419,13 @@ function locate(cursor, apply) {
   const dist = Math.hypot(dx, dy);
   const count = sections.length;
   const historyIndex = sections.findIndex((item) => item.id === "history");
-  const menuTop = DISK.cy + DISK.outer + 16;
+  const card = cardFor(sections[aim]);
+  const historyOpen = historyIndex >= 0 && aim === historyIndex && history.items.length;
+  const height = historyOpen ? 36 + 22 * history.items.length :
+    card ? 52 + 18 * Math.min(8, card.body.split("\n").length) : 28;
+  const menuTop = panelsAbove ? DISK.cy - panelGap - height : DISK.cy + panelGap;
   const rowY = y - (menuTop + 28);
-  const onHistoryRow = historyIndex >= 0 && history.items.length && x >= 48 && x <= 372 && rowY >= 0 && rowY <= 22 * history.items.length;
+  const onHistoryRow = historyIndex >= 0 && aim === historyIndex && history.items.length && x >= 48 && x <= 372 && rowY >= 0 && rowY <= 22 * history.items.length;
   if (onHistoryRow) {
     const row = Math.min(history.items.length - 1, Math.floor(rowY / 22));
     if (apply) {
@@ -420,22 +438,14 @@ function locate(cursor, apply) {
     if (apply) setAim(-1);
     return "center";
   }
-  if (count && dist <= DISK.outer + 6) {
-    const span = 360 / count;
-    let rel = (Math.atan2(dy, dx) * 180 / Math.PI + 90 + span / 2) % 360;
-    if (rel < 0) rel += 360;
-    const next = Math.floor(rel / span) % count;
-    if (aim >= 0 && sections[aim] && sections[aim].id === "history") {
-      const onOtherLabel = next !== aim && dist >= 40 && dist <= 95;
-      const towardMenu = dy > 30 && Math.abs(dx) < 220;
-      if (towardMenu && !onOtherLabel) return "history";
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + i * 2 * Math.PI / count;
+    if (Math.hypot(dx - 92 * Math.cos(angle), dy - 92 * Math.sin(angle)) <= 46) {
+      if (apply) setAim(i);
+      return "section";
     }
-    if (apply) setAim(next);
-    return "section";
   }
   if (aim >= 0 && sections[aim] && x >= 24 && x <= 396 && y >= menuTop) {
-    const historyOpen = sections[aim].id === "history" && history.items.length;
-    const height = historyOpen ? 36 + 22 * history.items.length : 160;
     if (y <= menuTop + height) return sections[aim].id === "history" ? "history" : "card";
   }
   return "outside";
@@ -449,10 +459,24 @@ function placeWheel() {
   const cursor = screen.getCursorScreenPoint();
   const area = screen.getDisplayNearestPoint(cursor).workArea;
   const width = 420;
-  const height = 640;
+  const centers = sections.map((_, i) => -92 * Math.cos(i * 2 * Math.PI / sections.length));
+  const top = 50 - Math.min(...centers);
+  const bottom = Math.max(18, 50 + Math.max(...centers));
+  const panelHeight = Math.max(28, ...sections.map(section => {
+    const card = cardFor(section);
+    if (card) return 52 + 18 * Math.min(8, card.body.split("\n").length);
+    return 36 + 22 * history.items.length;
+  }));
+  const below = area.y + area.height - cursor.y;
+  panelsAbove = below < bottom + 16 + panelHeight && cursor.y - area.y > below;
+  panelGap = (panelsAbove ? top : bottom) + 12;
+  const upper = Math.ceil(top + (panelsAbove ? panelHeight + 16 : 0));
+  const lower = Math.ceil(bottom + (panelsAbove ? 0 : panelHeight + 16));
   const cx = Math.min(Math.max(cursor.x, area.x + width / 2), area.x + area.width - width / 2);
-  const cy = Math.min(Math.max(cursor.y, area.y + 184), area.y + area.height - (height - 180));
-  wheel.setBounds({ x: Math.round(cx - 210), y: Math.round(cy - 180), width, height });
+  const cy = Math.min(Math.max(cursor.y, area.y + upper), area.y + area.height - lower);
+  DISK.cy = upper;
+  wheel.setBounds({ x: Math.round(cx - 210), y: Math.round(cy - upper), width, height: upper + lower });
+
 }
 
 function showWheel() {
@@ -467,6 +491,7 @@ function showWheel() {
   aim = -1;
   historyRow = -1;
   placeWheel();
+  nativeGlass = !!updateGlass?.(koffi.decode(wheel.getNativeWindowHandle(), "void *"), sections.length, (settings.opacity - 1) / 99, DISK.cy);
   wheel.showInactive();
   pushWheel();
   setWheelCapture(pointerOverWheel(screen.getCursorScreenPoint()));
@@ -592,7 +617,7 @@ async function pickColor() {
 async function pickTransparency() {
   const chosen = await openDialog("transparency", settings.opacity);
   const value = Number(chosen);
-  if (value >= 10 && value <= 100) {
+  if (value >= 1 && value <= 100) {
     settings.opacity = value;
     saveSettings();
   }
@@ -612,7 +637,7 @@ function buildMenu() {
     click: () => { settings[key] = settings[key] === false; saveSettings(); },
   });
   return Menu.buildFromTemplate([
-    { label: "ctrl_v4, Duneholy", enabled: false },
+    { label: "CtrlWheel, Duneholy", enabled: false },
     { label: tap ? "Keyboard hook: on" : "Keyboard hook: off", enabled: false },
     { label: settings.on ? "On" : "Off", type: "checkbox", checked: !!settings.on, click: () => { settings.on = !settings.on; saveSettings(); } },
     { label: "Hold for", submenu: hold },
@@ -626,13 +651,17 @@ function buildMenu() {
     { label: "Section Transparency…", click: () => pickTransparency() },
     { type: "separator" },
     { label: "Permissions", submenu: [
+      {
+        label: "Launch at startup: " + (app.getLoginItemSettings().openAtLogin || isManualLoginItem?.() ? "Enabled" : "Disabled"),
+        click: () => shell.openExternal("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
+      },
       { label: "Device management & data access", click: () => shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") },
       { label: "Input Monitoring", click: () => shell.openExternal("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent") },
       { label: "Request macOS prompts once", click: () => requestMissingPermissions() },
       { label: "Retry keyboard hook", click: () => tryHookKeyboard() },
     ] },
     { type: "separator" },
-    { label: "Quit ctrl_v4", click: () => app.quit() },
+    { label: "Quit CtrlWheel", click: () => app.quit() },
   ]);
 }
 
@@ -646,8 +675,8 @@ function askForPermission(state = permissionState()) {
     : "• Device management & data access / Управление устройством и доступ к данным\n• Input Monitoring / Мониторинг ввода";
   dialog.showMessageBox({
     type: "warning",
-    message: "ctrl_v4 needs access to Command+V.",
-    detail: "System Settings → Privacy & Security:\n" + list + "\n\nThere is no separate \"Universal Access\" item on recent macOS: use \"Device management & data access\".\nTurn ctrl_v4 on in both places (after reinstall, toggle off and on). Tray → Permissions → Retry keyboard hook.",
+    message: "CtrlWheel needs access to Command+V.",
+    detail: "System Settings → Privacy & Security:\n" + list + "\n\nThere is no separate \"Universal Access\" item on recent macOS: use \"Device management & data access\".\nTurn CtrlWheel on in both places (after reinstall, toggle off and on). Tray → Permissions → Retry keyboard hook.",
     buttons: ["Open Settings", "Later"],
   }).then(({ response }) => {
     dialogOpen = false;
@@ -682,7 +711,7 @@ app.whenReady().then(() => {
     dialog.showMessageBox({
       type: "warning",
       message: "This Mac needs the Apple Silicon build.",
-      detail: "Эта копия собрана для Intel и запущена через Rosetta. Она не видит Command+V, поэтому текст вставляется как раньше, много раз.\n\nСкачайте ctrl_v4-" + app.getVersion() + ".dmg, запустите Install ctrl_v4.command и откройте уже эту копию.",
+      detail: "Эта копия собрана для Intel и запущена через Rosetta. Она не видит Command+V, поэтому текст вставляется как раньше, много раз.\n\nСкачайте CtrlWheel-" + app.getVersion() + ".dmg, запустите Install CtrlWheel.command и откройте уже эту копию.",
       buttons: ["OK"],
     }).then(() => app.quit());
     return;
@@ -714,7 +743,7 @@ app.whenReady().then(() => {
 
   const icon = nativeImage.createFromPath(path.join(__dirname, "icon.png"));
   tray = new Tray(icon.resize({ width: 18, height: 18 }));
-  tray.setToolTip("ctrl_v4, Duneholy");
+  tray.setToolTip("CtrlWheel, Duneholy");
   const pop = () => tray.popUpContextMenu(buildMenu());
   tray.on("click", pop);
   tray.on("right-click", pop);

@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 internal sealed class DarkRenderer : ToolStripProfessionalRenderer
 {

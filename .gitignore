@@ -7,6 +7,6 @@ __pycache__/
 .vs/
 _t/
 switchboard.json
-ctrl_v4.exe
+CtrlWheel.exe
 node_modules/
 dist/

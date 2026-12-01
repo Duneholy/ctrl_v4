@@ -4,10 +4,10 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
-/// The tray icon and the exe icon, both taken from ctrl_v4.png. The flat black around the disk
+/// The tray icon and the exe icon, both taken from CtrlWheel.png. The flat black around the disk
 /// is cleared so the mark sits on the tray; the black lettering on the disk stays.
 /// </summary>
 internal static class AppIcon
@@ -35,8 +35,8 @@ internal static class AppIcon
 
     static Bitmap LoadPng()
     {
-        using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream("ctrl_v4.png")
-            ?? throw new InvalidOperationException("ctrl_v4.png is not in the assembly.");
+        using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream("CtrlWheel.png")
+            ?? throw new InvalidOperationException("CtrlWheel.png is not in the assembly.");
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         copy.Position = 0;

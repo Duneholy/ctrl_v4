@@ -1,6 +1,6 @@
 using Microsoft.Win32;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
 /// "Start with Windows": one value under HKCU\...\Run (this user only, no admin needed). The registry is
@@ -9,7 +9,7 @@ namespace ctrl_v4;
 internal static class Startup
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string Name = "ctrl_v4";
+    const string Name = "CtrlWheel";
 
     static string Command => $"\"{Environment.ProcessPath}\" --startup";
 

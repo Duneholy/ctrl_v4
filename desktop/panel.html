@@ -29,9 +29,9 @@
 </div>
 <div id="transparency" hidden>
   <h1>Section Transparency</h1>
-  <p>100% is fully opaque</p>
-  <div id="readout">10%</div>
-  <input id="slider" type="range" min="10" max="100" value="10" />
+  <p>1% clear glass · 100% opaque frost</p>
+  <div id="readout">1%</div>
+  <input id="slider" aria-label="Glass opacity" type="range" min="1" max="100" value="1" />
   <button id="ok" type="button">OK</button>
 </div>
 <script>
@@ -149,7 +149,7 @@ window.ctrl.onInit((value) => {
     showColor();
   } else {
     transBox.hidden = false;
-    const n = Math.max(10, Math.min(100, Number(value) || 10));
+    const n = Math.max(1, Math.min(100, Number(value) || 1));
     slider.value = String(n);
     readout.textContent = n + "%";
   }

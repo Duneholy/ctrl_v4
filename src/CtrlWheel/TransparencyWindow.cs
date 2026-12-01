@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>Slider from 10% to 100%. 100% is fully opaque. Nothing is saved until OK.</summary>
 internal sealed class TransparencyWindow : Window

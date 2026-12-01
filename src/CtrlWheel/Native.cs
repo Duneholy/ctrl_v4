@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 internal static class Native
 {

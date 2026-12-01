@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ctrl_v4 for Linux (X11). Hold Ctrl+V to open the wheel. A quick Ctrl+V pastes as usual."""
+"""CtrlWheel for Linux (X11). Hold Ctrl+V to open the wheel. A quick Ctrl+V pastes as usual."""
 
 from __future__ import annotations
 
@@ -71,13 +71,13 @@ class App:
             from PIL import Image
         except ImportError:
             return
-        icon_path = ROOT / "src" / "ctrl_v4" / "ctrl_v4.png"
+        icon_path = ROOT / "src" / "CtrlWheel" / "CtrlWheel.png"
         image = Image.open(icon_path).convert("RGBA") if icon_path.exists() else Image.new("RGBA", (64, 64), (49, 75, 142, 255))
 
         def menu():
             s = self.settings
             return pystray.Menu(
-                pystray.MenuItem("ctrl_v4", None, enabled=False),
+                pystray.MenuItem("CtrlWheel", None, enabled=False),
                 pystray.MenuItem("On", lambda: self.toggle("on"), checked=lambda _i: s["on"]),
                 pystray.MenuItem("Sections", pystray.Menu(
                     pystray.MenuItem("As a table", lambda: self.toggle("table"), checked=lambda _i: s["table"]),
@@ -87,10 +87,10 @@ class App:
                 )),
                 pystray.MenuItem("Section color…", lambda: self.tk.after(0, self.pick_color)),
                 pystray.MenuItem("Section Transparency…", lambda: self.tk.after(0, self.pick_transparency)),
-                pystray.MenuItem("Quit ctrl_v4", lambda: self.tk.after(0, self.tk.destroy)),
+                pystray.MenuItem("Quit CtrlWheel", lambda: self.tk.after(0, self.tk.destroy)),
             )
 
-        self._icon = pystray.Icon("ctrl_v4", image, "ctrl_v4", menu)
+        self._icon = pystray.Icon("CtrlWheel", image, "CtrlWheel", menu)
         self._icon.run()
 
     def toggle(self, key: str) -> None:

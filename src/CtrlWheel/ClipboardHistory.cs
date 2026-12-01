@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
 /// The last <see cref="Capacity"/> texts copied on this PC, newest first. A repeat of the same text moves
@@ -33,7 +33,7 @@ internal static class ClipboardHistory
     {
         try
         {
-            _src = new HwndSource(new HwndSourceParameters("ctrl_v4.Clipboard")
+            _src = new HwndSource(new HwndSourceParameters("CtrlWheel.Clipboard")
             {
                 WindowStyle = 0,
                 Width = 0,

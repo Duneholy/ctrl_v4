@@ -6,7 +6,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>A circular hue/saturation wheel with a brightness slider, opened from the tray.</summary>
 internal sealed class ColorWheelWindow : Window

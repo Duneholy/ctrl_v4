@@ -14,15 +14,16 @@ DISK_ALPHA = 26  # 90% transparent
 
 def settings_dir() -> Path:
     if sys.platform == "darwin":
-        path = Path.home() / "Library" / "Application Support" / "ctrl_v4"
+        path = Path.home() / "Library" / "Application Support" / "CtrlWheel"
     else:
-        path = Path.home() / ".config" / "ctrl_v4"
+        path = Path.home() / ".config" / "CtrlWheel"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def load_settings() -> dict:
     path = settings_dir() / "settings.json"
+    minimum_opacity = 1 if sys.platform == "darwin" else 10
     data = {
         "on": True,
         "holdMs": 300,
@@ -31,7 +32,7 @@ def load_settings() -> dict:
         "recent": True,
         "table": True,
         "accent": "314B8E",
-        "opacity": 10,
+        "opacity": minimum_opacity,
     }
     try:
         if path.exists():
@@ -44,10 +45,10 @@ def load_settings() -> dict:
     accent = str(data.get("accent") or "314B8E").strip().lstrip("#")
     data["accent"] = accent.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}", accent) else "314B8E"
     try:
-        opacity = int(data.get("opacity", 10))
+        opacity = int(data.get("opacity", minimum_opacity))
     except (TypeError, ValueError):
-        opacity = 10
-    data["opacity"] = min(100, max(10, opacity))
+        opacity = minimum_opacity
+    data["opacity"] = min(100, max(minimum_opacity, opacity))
     return data
 
 

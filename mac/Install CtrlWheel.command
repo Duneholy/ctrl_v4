@@ -1,22 +1,22 @@
 #!/bin/bash
 set -e
 VOLUME="$(cd "$(dirname "$0")" && pwd)"
-APP_SRC="$VOLUME/ctrl_v4.app"
-DEST="/Applications/ctrl_v4.app"
-CERT="ctrl_v4 Local Codesign"
+APP_SRC="$VOLUME/CtrlWheel.app"
+DEST="/Applications/CtrlWheel.app"
+CERT="CtrlWheel Local Codesign"
 
 if [ ! -d "$APP_SRC" ]; then
-  echo "  ctrl_v4.app should sit next to this installer inside the disk image."
-  echo "  Рядом с этим файлом должен лежать ctrl_v4.app. Откройте образ и запустите установку снова."
+  echo "  CtrlWheel.app should sit next to this installer inside the disk image."
+  echo "  Рядом с этим файлом должен лежать CtrlWheel.app. Откройте образ и запустите установку снова."
   read -r -p "  Enter"
   exit 1
 fi
 
 echo ""
-echo "  Installing ctrl_v4 into Applications…"
-echo "  Копирую ctrl_v4 в «Программы»…"
-osascript -e 'quit app "ctrl_v4"' 2>/dev/null || true
-pkill -x ctrl_v4 2>/dev/null || true
+echo "  Installing CtrlWheel into Applications…"
+echo "  Копирую CtrlWheel в «Программы»…"
+osascript -e 'quit app "CtrlWheel"' 2>/dev/null || true
+pkill -x CtrlWheel 2>/dev/null || true
 sleep 1
 rm -rf "$DEST"
 ditto "$APP_SRC" "$DEST"
@@ -58,11 +58,11 @@ echo "  Signed as $(codesign -dv "$DEST" 2>&1 | awk -F= '/^Authority=/{print $2;
 
 echo ""
 echo "  macOS keeps the permission for one exact signature."
-echo "  If Command+V still does nothing, select ctrl_v4, press minus, then plus,"
-echo "  and add /Applications/ctrl_v4.app again in both sections:"
+echo "  If Command+V still does nothing, select CtrlWheel, press minus, then plus,"
+echo "  and add /Applications/CtrlWheel.app again in both sections:"
 echo "  «Управление устройством и доступ к данным» and «Мониторинг ввода»."
 echo "  A switch that was already on for an older copy does not count."
-echo "  Если ctrl_v4 уже в списке — удалите строку кнопкой «−» и добавьте заново через «+»."
+echo "  Если CtrlWheel уже в списке — удалите строку кнопкой «−» и добавьте заново через «+»."
 echo ""
 open "$DEST"
 echo ""

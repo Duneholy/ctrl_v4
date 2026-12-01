@@ -4,7 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
 /// Pastes a result into the app you were in: the result goes on the clipboard (marked so Windows'

@@ -2,17 +2,17 @@ using System.IO;
 using System.IO.Pipes;
 using System.Windows;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
-/// ctrl_v4: hold Ctrl+V a moment longer and a wheel of ways to paste blooms around the mouse (as a
+/// CtrlWheel: hold Ctrl+V a moment longer and a wheel of ways to paste blooms around the mouse (as a
 /// table, plain, as a list, or one of the last 10 copies); aim at one and let go of V. A quick Ctrl+V
-/// pastes exactly as before. A tray app; a second launch (or ctrl_v4.exe --quit / --reload) talks to the
-/// running copy over the "ctrl_v4" pipe, which only this Windows user can reach.
+/// pastes exactly as before. A tray app; a second launch (or CtrlWheel.exe --quit / --reload) talks to the
+/// running copy over the "CtrlWheel" pipe, which only this Windows user can reach.
 /// </summary>
 internal static class Program
 {
-    public const string PipeName = "ctrl_v4";
+    public const string PipeName = "CtrlWheel";
 
     [STAThread]
     static void Main(string[] args)
@@ -28,7 +28,7 @@ internal static class Program
             return;
         }
 
-        using var single = new Mutex(true, @"Local\ctrl_v4.SingleInstance", out bool first);
+        using var single = new Mutex(true, @"Local\CtrlWheel.SingleInstance", out bool first);
         if (!first)
         {
             // Already running: say so (people double-click again when nothing seems to happen).

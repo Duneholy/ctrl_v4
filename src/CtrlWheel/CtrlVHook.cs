@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
-using static ctrl_v4.Native;
+using static CtrlWheel.Native;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
 /// Watches Ctrl+V without ever breaking it.
@@ -16,7 +16,7 @@ namespace ctrl_v4;
 ///     left click) picks, Esc or a right click cancels.
 ///
 /// Everything injected (our own paste, any other tool's) goes straight through.
-/// Nothing is held back when ctrl_v4 is off, when the clipboard has nothing the wheel can use, or
+/// Nothing is held back when CtrlWheel is off, when the clipboard has nothing the wheel can use, or
 /// (at the moment the wheel would open) in a password field: then you just get the normal paste.
 ///
 /// The hooks live on their own thread with its own message loop, so the wheel's animations on the UI
@@ -25,7 +25,7 @@ namespace ctrl_v4;
 internal sealed class CtrlVHook : IDisposable
 {
     const int VK_V = 0x56, VK_ESCAPE = 0x1B, VK_CONTROL = 0x11, VK_LCONTROL = 0xA2, VK_RCONTROL = 0xA3;
-    /// <summary>Marks ctrl_v4's own SendInput keys.</summary>
+    /// <summary>Marks CtrlWheel's own SendInput keys.</summary>
     static readonly IntPtr Mine = new(0x9A57E);
     static readonly IntPtr TestMark = new(0x7E57AB1E);
 
@@ -65,7 +65,7 @@ internal sealed class CtrlVHook : IDisposable
             while (GetMessage(out var m, IntPtr.Zero, 0, 0) > 0) { }
             if (_keyHook != IntPtr.Zero) UnhookWindowsHookEx(_keyHook);
             if (_mouseHook != IntPtr.Zero) UnhookWindowsHookEx(_mouseHook);
-        }) { IsBackground = true, Name = "ctrl_v4 hooks", Priority = ThreadPriority.AboveNormal };
+        }) { IsBackground = true, Name = "CtrlWheel hooks", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
         ready.Wait(3000);
         Log.Write(_keyHook != IntPtr.Zero ? "keyboard hook on" : $"keyboard hook failed ({Marshal.GetLastWin32Error()})");

@@ -1,8 +1,8 @@
-# ctrl_v4
+# CtrlWheel
 
 A paste wheel for Ctrl+V
 
-Hold V a little longer and sections appear around the cursor: a table, plain text, a list, or one of the last copies.
+Hold V a little longer and translucent glass circles appear around the cursor: a table, plain text, a list, or one of the last copies.
 
 Author: Yury Mikhno
 
@@ -25,23 +25,23 @@ A handy tool for Markdown files and code. A short Ctrl+V still pastes the text a
 | As a table | Appears when the copy is a table: tabs, a Markdown table, CSV, or columns lined up with spaces. Pastes it as a table. |
 | Plain text | Appears whenever the clipboard has text. Pastes that text unchanged. |
 | As a list | Appears when the copy has lines or list markers. Pastes one bullet per line. |
-| Recent copies | The last 10 texts copied while ctrl_v4 is running, newest first. Aim at a row under the disk and let go of V. |
+| Recent copies | The last 10 texts copied while CtrlWheel is running, newest first. Aim at a row under the wheel and let go of V. |
 | Section color | Right-click the tray icon, the item just after Sections. A round palette, like Photoshop. Select applies the color. |
-| Section Transparency | The next item. A slider from 10% to 100%. 100% is fully opaque. OK applies it. |
+| Section Transparency | The next item. On macOS the slider runs from 1% (clear glass) to 100% (opaque frost). On Windows and Linux it starts at 10%. 100% is fully opaque. OK applies it. |
 
 A quick Ctrl+V, a password field, and shortcuts that also use Shift, Alt, or Win leave the wheel alone.
 
 <p align="center">
-  <img src="docs/screenshots/wheel.png" alt="The wheel with As a list aimed, and the paste preview under the disk" width="329" />
+  <img src="docs/screenshots/wheel.png" alt="CtrlWheel on macOS with As a list selected and its paste preview open" width="329" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/recent.png" alt="Recent copies open under the disk, newest first" width="471" />
+  <img src="docs/screenshots/recent.png" alt="CtrlWheel on macOS with recent copies open, newest first" width="471" />
 </p>
 
 <p align="center">
   <img src="docs/screenshots/color.png" alt="Section color: a round palette and a Select button" width="360" />
-  <img src="docs/screenshots/transparency.png" alt="Section Transparency: a slider from 10% to 100% and OK" width="360" />
+  <img src="docs/screenshots/transparency.png" alt="Section Transparency on macOS, with a slider from 1% clear glass to 100% opaque frost" width="360" />
 </p>
 
 ---
@@ -50,19 +50,21 @@ A quick Ctrl+V, a password field, and shortcuts that also use Shift, Alt, or Win
 
 ### Windows 10 and 11
 
-The same `ctrl_v4.exe` runs on Windows 10 and Windows 11. Double-click **`ctrl_v4.exe`**. No window appears: the program sits in the tray. Quit closes it.
+The same `CtrlWheel.exe` runs on Windows 10 and Windows 11. Double-click **`CtrlWheel.exe`**. No window appears: the program sits in the tray. Quit closes it.
 
 From the first launch it starts with Windows. Turn that off in the tray, under Start with Windows.
 
-The ready file is in [releases](https://github.com/Duneholy/ctrl_v4/releases). A clone of the repo does not include it: build it yourself from `src/ctrl_v4`.
+The ready file is in [releases](https://github.com/Duneholy/ctrl_wheel/releases). A clone of the repo does not include it: build it yourself from `src/CtrlWheel`.
 
 ### macOS
 
 On a Mac, paste is Command+V. Hold Command and V a little longer and the wheel opens. Click a section, or the center **Paste** button, to paste without letting go of the keys. The center pastes the copy in its original format. Esc closes the wheel and pastes nothing.
 
-1. Download **`ctrl_v4-1.2.1.dmg`** from [releases](https://github.com/Duneholy/ctrl_v4/releases). One disk image covers Apple Silicon and Intel Macs.
-2. Open the disk image and run **`Install ctrl_v4.command`**. If macOS asks the first time, choose Open.
-3. Turn **ctrl_v4** on under **Device management & data access** (Управление устройством и доступ к данным) and **Input Monitoring** (Мониторинг ввода). If a switch is already on from an older copy, remove that row and add `/Applications/ctrl_v4.app`.
+1. Open the locally built **`CtrlWheel-1.2.1.dmg`**. One disk image covers Apple Silicon and Intel Macs.
+2. Open the disk image and run **`Install CtrlWheel.command`**. If macOS asks the first time, choose Open.
+3. Turn **CtrlWheel** on under **Device management & data access** (Управление устройством и доступ к данным) and **Input Monitoring** (Мониторинг ввода). If a switch is already on from an older copy, remove that row and add `/Applications/CtrlWheel.app`.
+
+In the tray, **Permissions → Launch at startup** shows whether CtrlWheel opens at login. Click it to open Login Items, where you can add or remove CtrlWheel.
 
 The installer copies the app into Applications and signs that copy on this Mac. The disk image itself stays unsigned.
 
@@ -79,9 +81,9 @@ The icon appears in the tray.
 
 ## Where to start
 
-1. Launch `ctrl_v4.exe`.
+1. Launch `CtrlWheel.exe`.
 2. Copy some text and hold Ctrl+V a little longer than usual.
-3. Aim at a section and let go of V. Esc, or the center of the disk, pastes nothing.
+3. Aim at a section and let go of V. Esc, or the center of the wheel, pastes nothing.
 4. The highlight color changes from a right-click on the tray icon.
 
 ---
@@ -89,13 +91,13 @@ The icon appears in the tray.
 ## How it's built
 
 ```
-src/ctrl_v4/         # Windows 10 and 11
+src/CtrlWheel/         # Windows 10 and 11
 desktop/             # macOS, the app inside the dmg
 linux/               # Linux (X11)
 shared/              # shared section logic for Linux
 ```
 
-Settings and a short log live in `%APPDATA%\ctrl_v4` on Windows. On macOS that is `~/Library/Application Support/ctrl_v4`, on Linux `~/.config/ctrl_v4`. The log records only what happened, never the copied text itself. Recent copies stay in memory while the program is running.
+Settings and a short log live in `%APPDATA%\CtrlWheel` on Windows. On macOS that is `~/Library/Application Support/CtrlWheel`, on Linux `~/.config/CtrlWheel`. The log records only what happened, never the copied text itself. Recent copies stay in memory while the program is running.
 
 Stack: **C#**, **.NET**, **WPF**.
 

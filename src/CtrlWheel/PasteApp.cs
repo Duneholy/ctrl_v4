@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
-using static ctrl_v4.Native;
+using static CtrlWheel.Native;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>
 /// The tray app: what the clipboard holds → which sections, the hold → aim → let go loop,
@@ -50,7 +50,7 @@ internal sealed class PasteApp : IDisposable
         Apply();
         ListenForCommands();
         Startup.Repair();
-        Log.Write($"ctrl_v4 {AppIcon.Version} started ({(Settings.Current.On ? "on" : "off")}, hold {Settings.Current.HoldMs} ms)");
+        Log.Write($"CtrlWheel {AppIcon.Version} started ({(Settings.Current.On ? "on" : "off")}, hold {Settings.Current.HoldMs} ms)");
 
         if (!Settings.Current.Welcomed)
         {
@@ -64,10 +64,10 @@ internal sealed class PasteApp : IDisposable
         else if (!atStartup) Hello();
     }
 
-    /// <summary>"ctrl_v4 is running": shown on first start and whenever it's launched again.</summary>
+    /// <summary>"CtrlWheel is running": shown on first start and whenever it's launched again.</summary>
     void Hello()
     {
-        _tray.ShowBalloonTip(5000, "ctrl_v4 is running in the tray",
+        _tray.ShowBalloonTip(5000, "CtrlWheel is running in the tray",
             Settings.Current.On ? "Copy something, then hold Ctrl+V a moment longer." : "It's switched off: turn it on in the tray menu.",
             Forms.ToolTipIcon.None);
     }
@@ -79,7 +79,7 @@ internal sealed class PasteApp : IDisposable
         _hook.Enabled = s.On;
         _hook.HoldMs = s.HoldMs;
         _hook.TextSections = s.Plain || s.List || s.Recent || s.Table;
-        _tray.Text = "ctrl_v4, Duneholy";
+        _tray.Text = "CtrlWheel, Duneholy";
         var old = _tray.ContextMenuStrip;
         _tray.ContextMenuStrip = BuildMenu();
         old?.Dispose();
@@ -157,7 +157,7 @@ internal sealed class PasteApp : IDisposable
         {
             // You've moved on while it was working: never paste somewhere else. Leave it on the clipboard.
             Paster.Keep(result);
-            _tray.ShowBalloonTip(4000, "ctrl_v4", "You'd switched windows, so nothing was pasted. The result is on the clipboard.", Forms.ToolTipIcon.None);
+            _tray.ShowBalloonTip(4000, "CtrlWheel", "You'd switched windows, so nothing was pasted. The result is on the clipboard.", Forms.ToolTipIcon.None);
             Log.Write($"{id}: window changed, result left on the clipboard");
             return;
         }
@@ -257,7 +257,7 @@ internal sealed class PasteApp : IDisposable
     /// <summary>The start of a long text, for a preview card (WPF measuring megabytes of text would stall the wheel).</summary>
     static string Preview(string t, int max = 1500) => t.Length > max ? t[..max] + "…" : t;
 
-    // ---- commands from a second launch (ctrl_v4.exe --quit / --reload) ------------------------------------------------------------------
+    // ---- commands from a second launch (CtrlWheel.exe --quit / --reload) ------------------------------------------------------------------
 
     void ListenForCommands()
     {
@@ -322,7 +322,7 @@ internal sealed class PasteApp : IDisposable
     {
         var s = Settings.Current;
         var menu = new Forms.ContextMenuStrip { Renderer = new DarkRenderer(), ShowImageMargin = false, Font = new Drawing.Font("Segoe UI", 9.5f) };
-        menu.Items.Add(new Forms.ToolStripLabel("ctrl_v4, Duneholy") { ForeColor = DarkRenderer.Muted });
+        menu.Items.Add(new Forms.ToolStripLabel("CtrlWheel, Duneholy") { ForeColor = DarkRenderer.Muted });
         menu.Items.Add(new Forms.ToolStripMenuItem(s.On ? "On" : "Off", null, (_, _) => Change(x => x.On = !x.On)) { ForeColor = DarkRenderer.Text });
 
         var hold = new Forms.ToolStripMenuItem("Hold for");
@@ -348,7 +348,7 @@ internal sealed class PasteApp : IDisposable
             _app.Dispatcher.BeginInvoke(Apply);
         }) { ForeColor = DarkRenderer.Text });
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit ctrl_v4", null, (_, _) => Quit());
+        menu.Items.Add("Quit CtrlWheel", null, (_, _) => Quit());
         return menu;
     }
 
@@ -360,6 +360,6 @@ internal sealed class PasteApp : IDisposable
         _hook.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
-        Log.Write("ctrl_v4 quit");
+        Log.Write("CtrlWheel quit");
     }
 }

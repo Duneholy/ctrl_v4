@@ -8,7 +8,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>One way to paste on the wheel.</summary>
 internal sealed class WheelItem
@@ -99,7 +99,7 @@ internal sealed class WheelWindow : Window
 
     public WheelWindow()
     {
-        Title = "ctrl_v4";
+        Title = "CtrlWheel";
         Width = W; Height = H;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;

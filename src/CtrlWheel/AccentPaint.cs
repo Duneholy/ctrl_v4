@@ -1,6 +1,6 @@
 using System.Windows.Media;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
 /// <summary>The section highlight. The default is #314B8E; the tray can change it.</summary>
 internal static class AccentPaint

@@ -27,9 +27,11 @@ jobs:
 
       - run: npm ci
       - run: npm install --no-save electron electron-builder
-      - run: chmod +x "mac/Install ctrl_v4.command"
+      - run: chmod +x "mac/Install CtrlWheel.command"
 
-      - name: Build ctrl_v4 for macOS
+      - run: sh mac/build-glass.sh
+
+      - name: Build CtrlWheel for macOS
         run: npx electron-builder --mac dmg zip --universal --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false

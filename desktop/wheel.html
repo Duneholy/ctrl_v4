@@ -12,7 +12,13 @@
 <script>
 const canvas = document.getElementById("disk");
 const ctx = canvas.getContext("2d");
-const CX = 210, CY = 180, ORBIT = 92, ORB = 46;
+let CY = 180;
+let panelTop;
+const CX = 210, ORBIT = 92, ORB = 46;
+
+const darkMode = matchMedia("(prefers-color-scheme: dark)");
+const ink = () => darkMode.matches ? "#fafafa" : "#16171a";
+const tone = (opacity) => darkMode.matches ? `rgba(30,31,34,${opacity})` : `rgba(251,251,253,${opacity})`;
 
 function paint(state) {
   const ratio = window.devicePixelRatio || 1;
@@ -24,7 +30,9 @@ function paint(state) {
   ctx.clearRect(0, 0, 420, 640);
   if (!state || !state.sections) return;
 
-  const alpha = Math.max(10, Math.min(100, state.opacity || 10)) / 100;
+  CY = state.centerY;
+  panelTop = height => state.panelsAbove ? CY - state.panelGap - height : CY + state.panelGap;
+  const alpha = Math.max(1, Math.min(100, state.opacity || 1)) / 100;
   const accent = state.accent || "#314B8E";
   const count = state.sections.length;
   const span = count ? (Math.PI * 2) / count : 0;
@@ -33,13 +41,17 @@ function paint(state) {
     const lx = CX + Math.cos(mid) * ORBIT;
     const ly = CY + Math.sin(mid) * ORBIT;
     const aimed = i === state.aim;
-    glass(lx, ly, ORB, alpha, aimed, accent);
-    icon(section.id, lx, ly - 10, "#eeeeee");
-    ctx.fillStyle = "#eeeeee";
+    glass(lx, ly, ORB, alpha, aimed, accent, state.nativeGlass);
+    ctx.save();
+    ctx.shadowColor = darkMode.matches ? "#111" : "#fff";
+    ctx.shadowBlur = 2.5 * ratio;
+    icon(section.id, lx, ly - 10, ink());
+    ctx.fillStyle = ink();
     ctx.font = "600 11.5px -apple-system, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     wrap(section.label, lx, ly + 12, ORB * 1.5);
+    ctx.restore();
   });
 
   pill(state.pill || "Paste", alpha, state.aim < 0, accent);
@@ -53,110 +65,110 @@ function paint(state) {
   }
 }
 
-function glass(x, y, r, alpha, aimed, accent) {
+function glass(x, y, r, alpha, aimed, accent, native) {
   ctx.save();
-  ctx.shadowColor = "rgba(16,28,44,0.35)";
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 1;
-  const body = ctx.createRadialGradient(x - r * 0.32, y - r * 0.4, r * 0.08, x, y + r * 0.1, r);
-  body.addColorStop(0, "rgba(255,255,255," + Math.min(0.95, alpha + 0.2) + ")");
-  body.addColorStop(0.48, "rgba(176,198,222," + alpha + ")");
-  body.addColorStop(1, "rgba(64,86,114," + (alpha * 0.62) + ")");
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.arc(x, y, r - 0.5, 0, Math.PI * 2);
+  if (!native) {
+    ctx.shadowColor = "rgba(0,0,0,.19)";
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetY = 3;
+  }
+  const frost = Math.max(0, (alpha - .01) / .99);
+  const density = frost * frost;
+  const body = ctx.createRadialGradient(x, y, r * .8, x, y, r);
+  body.addColorStop(0, tone(density));
+  body.addColorStop(.83, tone(density + (native ? 0 : .04) * (1 - density)));
+  body.addColorStop(1, tone(density + (native ? 0 : .22) * (1 - density)));
   ctx.fillStyle = body;
   ctx.fill();
   ctx.shadowColor = "transparent";
-  const shine = ctx.createLinearGradient(x, y - r, x, y - r * 0.15);
-  shine.addColorStop(0, "rgba(255,255,255,0.7)");
-  shine.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.beginPath();
-  ctx.ellipse(x, y - r * 0.46, r * 0.58, r * 0.3, 0, 0, Math.PI * 2);
-  ctx.fillStyle = shine;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x, y, r - 0.8, 0, Math.PI * 2);
-  ctx.strokeStyle = aimed ? accent : "rgba(255,255,255,0.78)";
-  ctx.lineWidth = aimed ? 2 : 1.2;
-  ctx.stroke();
   if (aimed) {
-    ctx.beginPath();
-    ctx.arc(x, y, r - 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = hexAlpha(accent, 0.34);
+    ctx.fillStyle = hexAlpha(accent, 0.12);
     ctx.fill();
   }
+  const rim = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+  rim.addColorStop(0, "rgba(255,255,255,.92)");
+  rim.addColorStop(.47, "rgba(116,119,124,.28)");
+  rim.addColorStop(1, "rgba(255,255,255,.72)");
+  ctx.strokeStyle = aimed ? accent : rim;
+  ctx.lineWidth = aimed ? 1.8 : 1;
+  ctx.stroke();
   ctx.restore();
 }
 
 function pill(text, alpha, armed, accent) {
   ctx.font = "600 12px -apple-system, Segoe UI, sans-serif";
-  const width = Math.max(58, Math.min(86, ctx.measureText(text).width + 22));
+  const width = 86;
   const height = 28;
   const x = CX - width / 2;
   const y = CY - height / 2;
   round(x, y, width, height, 14);
-  ctx.fillStyle = "rgba(31,31,31," + Math.max(alpha, 0.92) + ")";
+  ctx.fillStyle = tone(Math.pow((alpha - .01) / .99, 2));
   ctx.fill();
-  ctx.strokeStyle = armed ? accent : "rgba(56,56,56," + Math.max(alpha, 0.9) + ")";
-  ctx.lineWidth = armed ? 2 : 1;
+  ctx.strokeStyle = armed ? accent : "rgba(128,128,128,.36)";
+  ctx.lineWidth = armed ? 1.25 : 1;
   ctx.stroke();
-  ctx.fillStyle = "#eee";
+  ctx.fillStyle = ink();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.shadowColor = darkMode.matches ? "#111" : "#fff";
+  ctx.shadowBlur = 2;
   ctx.fillText(text, CX, CY + 0.5);
+  ctx.shadowBlur = 0;
 }
 
 function hint(alpha) {
   const text = "click Paste or a section, or let go of V · Esc cancels";
   ctx.font = "12px -apple-system, Segoe UI, sans-serif";
   const width = ctx.measureText(text).width + 28;
-  const top = CY + ORBIT + ORB + 16;
+  const top = panelTop(28);
   round(CX - width / 2, top, width, 28, 10);
-  ctx.fillStyle = "rgba(23,23,23," + Math.max(alpha, 0.92) + ")";
+  ctx.fillStyle = tone(Math.max(alpha, 0.85));
   ctx.fill();
-  ctx.strokeStyle = "rgba(41,41,41,0.95)";
+  ctx.strokeStyle = "rgba(128,128,128,.36)";
   ctx.stroke();
-  ctx.fillStyle = "#989898";
+  ctx.fillStyle = ink();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, CX, top + 14);
 }
 
 function card(info, accent, alpha) {
-  const top = CY + ORBIT + ORB + 16;
   const body = String(info.body || "").split("\n").slice(0, 8);
   const height = 52 + body.length * 18;
+  const top = panelTop(height);
   round(40, top, 340, height, 18);
-  ctx.fillStyle = "rgba(23,23,23,0.98)";
+  ctx.fillStyle = tone(0.91);
   ctx.fill();
-  ctx.strokeStyle = "#292929";
+  ctx.strokeStyle = "rgba(128,128,128,.36)";
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = "500 12.5px -apple-system, Segoe UI, sans-serif";
-  ctx.fillStyle = "#989898";
+  ctx.fillStyle = ink();
   ctx.fillText(info.title || "", 58, top + 22);
   ctx.font = "11.5px -apple-system, Segoe UI, sans-serif";
-  ctx.fillStyle = "#636363";
+  ctx.fillStyle = ink();
   ctx.textAlign = "right";
   ctx.fillText(info.meta || "", 362, top + 22);
   ctx.textAlign = "left";
-  ctx.fillStyle = "#eee";
+  ctx.fillStyle = ink();
   ctx.font = "14px -apple-system, Segoe UI, sans-serif";
   body.forEach((line, i) => ctx.fillText(clip(line, 300), 58, top + 48 + i * 18));
 }
 
 function historyMenu(state, accent, alpha) {
-  const top = CY + ORBIT + ORB + 16;
   const height = 36 + 22 * state.history.length;
+  const top = panelTop(height);
   round(40, top, 340, height, 16);
-  ctx.fillStyle = "rgba(23,23,23,0.98)";
+  ctx.fillStyle = tone(0.91);
   ctx.fill();
-  ctx.strokeStyle = "#292929";
+  ctx.strokeStyle = "rgba(128,128,128,.36)";
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = "#989898";
+  ctx.fillStyle = ink();
   ctx.font = "600 12px -apple-system, Segoe UI, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -165,10 +177,10 @@ function historyMenu(state, accent, alpha) {
     const y = top + 36 + i * 22;
     if (i === state.row) {
       round(48, y - 11, 324, 22, 6);
-      ctx.fillStyle = accent;
+      ctx.fillStyle = hexAlpha(accent, .17);
       ctx.fill();
     }
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = ink();
     ctx.font = "12px -apple-system, Segoe UI, sans-serif";
     ctx.fillText((i + 1) + "   " + clip(line, 280), 58, y);
   });

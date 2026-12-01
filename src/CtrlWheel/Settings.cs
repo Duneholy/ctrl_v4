@@ -1,9 +1,9 @@
 using System.IO;
 using System.Text.Json;
 
-namespace ctrl_v4;
+namespace CtrlWheel;
 
-/// <summary>%APPDATA%\ctrl_v4\settings.json (flat). Edit it and run ctrl_v4.exe --reload, or use the tray menu.</summary>
+/// <summary>%APPDATA%\CtrlWheel\settings.json (flat). Edit it and run CtrlWheel.exe --reload, or use the tray menu.</summary>
 internal sealed class Settings
 {
     /// <summary>Off: Ctrl+V is left completely alone (the hook lets every key straight through).</summary>
@@ -31,7 +31,7 @@ internal sealed class Settings
     public bool Welcomed { get; set; }
 
     public static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ctrl_v4");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CtrlWheel");
     public static string FilePath => Path.Combine(Dir, "settings.json");
 
     static readonly JsonSerializerOptions Opts = new()
@@ -90,7 +90,7 @@ internal static class Log
             lock (Gate)
             {
                 Directory.CreateDirectory(Settings.Dir);
-                string path = Path.Combine(Settings.Dir, "ctrl_v4.log");
+                string path = Path.Combine(Settings.Dir, "CtrlWheel.log");
                 if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024) File.Delete(path);
                 File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {line}{Environment.NewLine}");
             }

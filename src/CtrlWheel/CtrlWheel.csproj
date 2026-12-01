@@ -7,8 +7,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>ctrl_v4</RootNamespace>
-    <AssemblyName>ctrl_v4</AssemblyName>
+    <RootNamespace>CtrlWheel</RootNamespace>
+    <AssemblyName>CtrlWheel</AssemblyName>
     <!-- Windows 10 on this PC does not fully support CET; leave it off so the exe can start. -->
     <CetCompat>false</CetCompat>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -16,17 +16,17 @@
 
     <!-- What Windows shows in the file's Properties → Details. -->
     <Version>1.2.1</Version>
-    <Product>ctrl_v4</Product>
-    <AssemblyTitle>ctrl_v4</AssemblyTitle>
+    <Product>CtrlWheel</Product>
+    <AssemblyTitle>CtrlWheel</AssemblyTitle>
     <Description>Hold Ctrl+V a moment longer to paste it differently.</Description>
     <Company>Yury Mikhno</Company>
     <Authors>Yury Mikhno</Authors>
     <Copyright>Copyright (c) 2026 Yury Mikhno. MIT License.</Copyright>
-    <ApplicationIcon Condition="Exists('ctrl_v4.ico')">ctrl_v4.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('CtrlWheel.ico')">CtrlWheel.ico</ApplicationIcon>
 
     <!-- Reproducible, no local paths baked into the exe. -->
     <Deterministic>true</Deterministic>
-    <PathMap>$(MSBuildProjectDirectory)=ctrl_v4</PathMap>
+    <PathMap>$(MSBuildProjectDirectory)=CtrlWheel</PathMap>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
 
@@ -37,10 +37,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="ctrl_v4.png" LogicalName="ctrl_v4.png" />
+    <EmbeddedResource Include="CtrlWheel.png" LogicalName="CtrlWheel.png" />
   </ItemGroup>
 
-  <!-- `dotnet publish -c Release`: one ctrl_v4.exe with .NET inside, nothing else to install. -->
+  <!-- `dotnet publish -c Release`: one CtrlWheel.exe with .NET inside, nothing else to install. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
