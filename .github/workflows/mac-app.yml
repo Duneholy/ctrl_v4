@@ -23,7 +23,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - run: |
           hdiutil verify dist/CtrlWheel-*.dmg
-          lipo -verify_arch arm64 x86_64 dist/mac-universal/CtrlWheel.app/Contents/MacOS/CtrlWheel
+          lipo dist/mac-universal/CtrlWheel.app/Contents/MacOS/CtrlWheel -verify_arch arm64 x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: macos
